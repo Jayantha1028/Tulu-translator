@@ -21,7 +21,8 @@ for p in (ROOT_DIR, PARENT_DIR):
     if p not in sys.path:
         sys.path.insert(0, p)
 
-from kannada_tigalari_converter.lexicon.romanization_scheme import (
+from ..core.paths import SUBSETS_DIR
+from ..lexicon.romanization_scheme import (
     CANONICAL_PHONEME_TOKENS,
     VOWELS_CANONICAL,
     CONSONANTS_CANONICAL,
@@ -69,7 +70,7 @@ class TuluTokenizerTool:
     @classmethod
     def export_token_catalog(cls, output_path: Optional[str] = None) -> str:
         """Exports JSON catalog of canonical ASCII tokens (<10 KB)."""
-        path = output_path or os.path.join(ROOT_DIR, "datasets", "tulu_roman_custom_tokens.json")
+        path = output_path or os.path.join(SUBSETS_DIR, "tulu_roman_custom_tokens.json")
         os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
 
         token_list = cls.get_canonical_roman_tokens()

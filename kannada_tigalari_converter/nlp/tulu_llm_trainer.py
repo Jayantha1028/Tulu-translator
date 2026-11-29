@@ -32,6 +32,9 @@ for p in (ROOT_DIR, PARENT_DIR):
         sys.path.insert(0, p)
 
 
+from ..core.paths import resolve_dataset_path
+
+
 class TuluLLMTrainer:
     """Memory-safe, lightweight LoRA trainer designed for laptops."""
 
@@ -59,21 +62,32 @@ class TuluLLMTrainer:
     @classmethod
     def load_dataset_records(cls, dataset_path: str, max_records: int = 200) -> List[Dict[str, str]]:
         """Safely loads a small slice of instruction-tuning records (<5 MB)."""
-        resolved_path = dataset_path
+        resolved_path = resolve_dataset_path(dataset_path, prefer_subsets=True)
         if not os.path.exists(resolved_path):
-            alt_path = os.path.join(ROOT_DIR, "datasets", "subsets", os.path.basename(dataset_path))
-            if os.path.exists(alt_path):
-                resolved_path = alt_path
-            else:
-                raise FileNotFoundError(f"Dataset file not found: {dataset_path}")
+            raise FileNotFoundError(f"Dataset file not found: {dataset_path}")
 
-        records = []
-        with open(resolved_path, "r", encoding="utf-8") as f:
-            for i, line in enumerate(f):
-                if i >= max_records:
-                    break
-                rec = json.loads(line)
-                records.append(rec)
+        records: List[Dict[str, str]] = []
+        if resolved_path.lower().endswith(".csv"):
+            import csv
+            with open(resolved_path, "r", encoding="utf-8") as f:
+                for i, row in enumerate(csv.DictReader(f)):
+                    if i >= max_records:
+                        break
+                    kn = (row.get("tulu_kannada") or "").strip()
+                    en = (row.get("english_translation") or row.get("english_meaning") or "").strip()
+                    if kn and en:
+                        records.append({
+                            "instruction": "Translate this Tulu phrase into English.",
+                            "input": kn,
+                            "output": en,
+                        })
+        else:
+            with open(resolved_path, "r", encoding="utf-8") as f:
+                for i, line in enumerate(f):
+                    if i >= max_records:
+                        break
+                    if line.strip():
+                        records.append(json.loads(line))
         return records
 
     @classmethod
@@ -216,14 +230,16 @@ def main():
     parser = argparse.ArgumentParser(description="Memory-safe Tulu LoRA fine-tuner for laptops.")
     parser.add_argument("--dry-run", action="store_true", help="Run verification dry-run (0 MB download, <2s)")
     parser.add_argument("--steps", type=int, default=5, help="Max micro steps (default: 5, very light)")
-    parser.add_argument("--dataset", type=str, default="datasets/tulu_lora_sft_dataset.jsonl", help="Dataset path")
+    parser.add_argument("--dataset", type=str, default=resolve_dataset_path("tulu_lora_sft_dataset.jsonl", prefer_subsets=True), help="Dataset path")
     parser.add_argument("--model", type=str, default="Qwen/Qwen2.5-0.5B-Instruct", help="Base model identifier")
     args = parser.parse_args()
 
     trainer = TuluLLMTrainer(base_model_name=args.model)
 
-    if args.dry_run or not os.path.exists(args.dataset):
-        res = trainer.run_dry_run(args.dataset if os.path.exists(args.dataset) else "datasets/tulu_master_consolidated_corpus.csv")
+    dataset_candidate = resolve_dataset_path(args.dataset, prefer_subsets=True)
+    if args.dry_run or not os.path.exists(dataset_candidate):
+        fallback = dataset_candidate if os.path.exists(dataset_candidate) else resolve_dataset_path("tulu_master_consolidated_corpus.csv")
+        res = trainer.run_dry_run(fallback)
         print("\n--- Dry Run Results ---")
         for k, v in res.items():
             print(f"  {k}: {v}")

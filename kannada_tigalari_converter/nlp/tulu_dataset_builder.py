@@ -23,6 +23,9 @@ for p in (ROOT_DIR, PARENT_DIR):
         sys.path.insert(0, p)
 
 
+from ..core.paths import SUBSETS_DIR, resolve_dataset_path
+
+
 class TuluDatasetBuilder:
     """Stream-based multi-task instruction dataset generator with constant O(1) memory usage."""
 
@@ -33,9 +36,7 @@ class TuluDatasetBuilder:
     TASK_GRAMMAR_CASE = "grammar_case_explain"
 
     def __init__(self, master_csv_path: Optional[str] = None):
-        self.master_csv_path = master_csv_path or os.path.join(
-            ROOT_DIR, "datasets", "tulu_master_consolidated_corpus.csv"
-        )
+        self.master_csv_path = master_csv_path or resolve_dataset_path("tulu_master_consolidated_corpus.csv")
 
     def stream_raw_records(self) -> Iterator[Dict[str, str]]:
         """Streams records one-by-one from the master CSV without loading the file into memory."""

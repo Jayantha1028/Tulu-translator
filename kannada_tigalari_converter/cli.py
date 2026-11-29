@@ -15,48 +15,23 @@ Usage Examples:
 import sys
 import os
 import argparse
-import webbrowser
 
-# Ensure import works anywhere
+# Ensure import works whether executed directly (`python cli.py`) or as package module
 CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
 PARENT_DIR = os.path.dirname(CURRENT_DIR)
-DATASETS_DIR = os.path.join(PARENT_DIR, "datasets")
 for p in (CURRENT_DIR, PARENT_DIR):
     if p not in sys.path:
         sys.path.insert(0, p)
 
-try:
-    from kannada_tigalari_converter.transliterator import (
-        transliterate,
-        detect_script,
-        inspect_codepoints,
-    )
-    from kannada_tigalari_converter.tulu_dictionary import lookup_tulu
-    from kannada_tigalari_converter.historical_dictionary import search_historical_dictionary
-    from kannada_tigalari_converter.aatana_library_collector import search_books, get_catalog, process_book_to_corpus
-    from kannada_tigalari_converter.tulu_nmt_pipeline import load_nmt_benchmark_corpus, NMTMetrics
-    from kannada_tigalari_converter.export_datasets_to_csv import export_all_csvs
-    from kannada_tigalari_converter.tulu_web_scraper import TuluWikiHarvester, WiktionaryTuluHarvester, export_harvested_to_csv
-    from kannada_tigalari_converter.tulu_morphology import (
-        analyze as morph_analyze, analyze_sentence, lemmatize,
-        pos_tag, decline_noun, conjugate_verb, Case,
-    )
-except ImportError:
-    from transliterator import (
-        transliterate,
-        detect_script,
-        inspect_codepoints,
-    )
-    from tulu_dictionary import lookup_tulu
-    from historical_dictionary import search_historical_dictionary
-    from aatana_library_collector import search_books, get_catalog, process_book_to_corpus
-    from tulu_nmt_pipeline import load_nmt_benchmark_corpus, NMTMetrics
-    from export_datasets_to_csv import export_all_csvs
-    from tulu_web_scraper import TuluWikiHarvester, WiktionaryTuluHarvester, export_harvested_to_csv
-    from tulu_morphology import (
-        analyze as morph_analyze, analyze_sentence, lemmatize,
-        pos_tag, decline_noun, conjugate_verb, Case,
-    )
+from kannada_tigalari_converter.core import (
+    transliterate,
+    detect_script,
+    inspect_codepoints,
+    DATASETS_DIR,
+    SUBSETS_DIR,
+    WEB_DIR,
+    resolve_dataset_path,
+)
 
 
 def run_interactive(from_script="auto", to_script="tigalari", debug=False):
@@ -116,10 +91,9 @@ def launch_web(port=9000):
     import json
     import io
     import time
+    import webbrowser
 
-    web_dir = os.path.join(PARENT_DIR, "web")
-    if not os.path.isdir(web_dir):
-        web_dir = os.path.join(CURRENT_DIR, "web")
+    web_dir = WEB_DIR if os.path.isdir(WEB_DIR) else os.path.join(CURRENT_DIR, "web")
 
     if not os.path.isdir(web_dir):
         print(f"Error: Web directory not found at {web_dir}")
@@ -131,7 +105,7 @@ def launch_web(port=9000):
     def get_recognizer():
         nonlocal _speech_recognizer
         if _speech_recognizer is None:
-            from kannada_tigalari_converter.tulu_asr_engine import TuluSpeechRecognizer
+            from kannada_tigalari_converter.asr.tulu_asr_engine import TuluSpeechRecognizer
             _speech_recognizer = TuluSpeechRecognizer()
         return _speech_recognizer
 
@@ -383,7 +357,7 @@ def launch_web(port=9000):
                 event_name = "export_lora_dataset"
                 try:
                     from kannada_tigalari_converter.nlp.neural_translator import NeuralTuluTranslator
-                    out_path = os.path.join(DATASETS_DIR, "tulu_lora_sft_dataset.jsonl")
+                    out_path = os.path.join(SUBSETS_DIR, "tulu_lora_sft_dataset.jsonl")
                     count = NeuralTuluTranslator.export_lora_sft_dataset(out_path)
                     self._send_json({
                         "success": True,
@@ -490,7 +464,7 @@ def launch_web(port=9000):
             if self.path == "/api/dataset/export-lora":
                 try:
                     from kannada_tigalari_converter.nlp.neural_translator import NeuralTuluTranslator
-                    out_path = os.path.join(DATASETS_DIR, "tulu_lora_sft_dataset.jsonl")
+                    out_path = os.path.join(SUBSETS_DIR, "tulu_lora_sft_dataset.jsonl")
                     count = NeuralTuluTranslator.export_lora_sft_dataset(out_path)
                     self._send_json({
                         "success": True,
@@ -526,7 +500,7 @@ def launch_web(port=9000):
                     params = urllib.parse.parse_qs(parsed.query)
                     word = params.get("word", ["ನಮಸ್ಕಾರ"])[0]
 
-                    from kannada_tigalari_converter.tulu_audio_pipeline import SyntheticTuluAudioGenerator
+                    from kannada_tigalari_converter.asr.tulu_audio_pipeline import SyntheticTuluAudioGenerator
                     sample_path = "/tmp/tulu_web_sample.wav"
                     SyntheticTuluAudioGenerator.synthesize_to_wav(word, sample_path)
 
@@ -721,8 +695,16 @@ def main():
         help="Transcribe spoken Tulu audio file (WAV/MP3/M4A) to Kannada, Tigalari, Latin, and English"
     )
     parser.add_argument(
+        "--asr-backend", dest="asr_backend", choices=["whisper", "phonetic"], default="whisper",
+        help="ASR backend for --transcribe: 'whisper' (Whisper LoRA, default) or 'phonetic' (256-class Discrete CTC)"
+    )
+    parser.add_argument(
         "--train-asr", action="store_true",
         help="Fine-tune Whisper with LoRA on paired Tulu acoustic speech samples on Apple Silicon MPS"
+    )
+    parser.add_argument(
+        "--train-phonetic-asr", action="store_true",
+        help="Train the lightweight 256-class Discrete Phonetic CTC ASR model on authentic Tulu speech"
     )
     parser.add_argument(
         "--train-samples", type=int, default=50,
@@ -745,7 +727,7 @@ def main():
         help="Save benchmark results to Markdown report file"
     )
     parser.add_argument(
-        "--segregate-quality", dest="segregate_quality_file", nargs="?", const="datasets/tulu_wikipedia_corpus.csv", type=str,
+        "--segregate-quality", dest="segregate_quality_file", nargs="?", const="tulu_wikipedia_corpus.csv", type=str,
         help="Segregate web-scraped dataset into high-quality and low-quality partitions"
     )
     parser.add_argument(
@@ -803,6 +785,7 @@ def main():
     args = parser.parse_args()
 
     if args.lookup_word:
+        from kannada_tigalari_converter.lexicon.tulu_dictionary import lookup_tulu
         results = lookup_tulu(args.lookup_word)
         if not results:
             print(f"No dictionary entries found for '{args.lookup_word}'.")
@@ -818,6 +801,7 @@ def main():
         return
 
     if args.historical_query is not None:
+        from kannada_tigalari_converter.lexicon.historical_dictionary import search_historical_dictionary
         results = search_historical_dictionary(
             args.historical_query,
             domain=args.historical_domain,
@@ -838,6 +822,7 @@ def main():
         return
 
     if args.aatana_search is not None:
+        from kannada_tigalari_converter.scrapers.aatana_library_collector import search_books
         books = search_books(args.aatana_search)
         print(f"--- AATA Digital Book Library (aatana.org/book-library/) [{len(books)} books] ---")
         for b in books[:30]:
@@ -850,6 +835,7 @@ def main():
         return
 
     if args.ocr_book_id:
+        from kannada_tigalari_converter.scrapers.aatana_library_collector import process_book_to_corpus
         pages = [int(p.strip()) for p in args.ocr_pages.split(",") if p.strip().isdigit()]
         print(f"Fetching and running OCR on AATA book '{args.ocr_book_id}' (pages {pages})...")
         res = process_book_to_corpus(args.ocr_book_id, page_numbers=pages)
@@ -865,6 +851,7 @@ def main():
         return
 
     if args.nmt_benchmark:
+        from kannada_tigalari_converter.nlp.tulu_nmt_pipeline import load_nmt_benchmark_corpus
         corpus = load_nmt_benchmark_corpus()
         print(f"--- Tulu-NMT FLORES-200 Benchmark (Narayanan & Aepli, 2024) [{len(corpus.data)} pairs] ---")
         for r in corpus.data:
@@ -877,14 +864,16 @@ def main():
         return
 
     if args.export_csv:
+        from kannada_tigalari_converter.lexicon.export_datasets_to_csv import export_all_csvs
         print("Exporting datasets to CSV...")
         results = export_all_csvs()
-        print("Export complete! Saved datasets in datasets/:")
+        print("Export complete! Saved datasets in datasets/subsets/:")
         for fname, count in results.items():
             print(f"  ✓ {fname:<36} : {count:>5} records")
         return
 
     if args.scrape_wiki_limit is not None:
+        from kannada_tigalari_converter.scrapers.tulu_web_scraper import TuluWikiHarvester
         print(f"Scraping up to {args.scrape_wiki_limit} articles from Tulu Wikipedia...")
         sentences = TuluWikiHarvester.harvest(max_articles=args.scrape_wiki_limit)
         print(f"Harvested {len(sentences)} authentic sentences! Sample:")
@@ -897,6 +886,7 @@ def main():
         return
 
     if args.scrape_wiktionary:
+        from kannada_tigalari_converter.scrapers.tulu_web_scraper import WiktionaryTuluHarvester
         print("Scraping Tulu lemmas from English Wiktionary...")
         lemmas = WiktionaryTuluHarvester.harvest(limit=50)
         print(f"Harvested {len(lemmas)} lemmas:")
@@ -905,6 +895,7 @@ def main():
         return
 
     if args.scrape_all_limit is not None:
+        from kannada_tigalari_converter.scrapers.tulu_web_scraper import export_harvested_to_csv
         print(f"Starting comprehensive internet scrape (Wikipedia limit: {args.scrape_all_limit})...")
         res = export_harvested_to_csv(wiki_limit=args.scrape_all_limit)
         print("\nAll datasets updated:")
@@ -913,7 +904,7 @@ def main():
         return
 
     if args.status_corpus:
-        from kannada_tigalari_converter.data_cleaner import DeduplicatedDataset
+        from kannada_tigalari_converter.scrapers.data_cleaner import DeduplicatedDataset
         master_csv = os.path.join(DATASETS_DIR, "tulu_master_consolidated_corpus.csv")
         ds = DeduplicatedDataset(filepath=master_csv)
         st = ds.stats()
@@ -928,7 +919,7 @@ def main():
         return
 
     if args.scrape_continuous:
-        from kannada_tigalari_converter.continuous_scraper import ContinuousCorpusHarvester
+        from kannada_tigalari_converter.scrapers.continuous_scraper import ContinuousCorpusHarvester
         harvester = ContinuousCorpusHarvester(target_records=args.target)
         try:
             harvester.run()
@@ -937,19 +928,34 @@ def main():
         return
 
     if args.transcribe_audio:
-        from kannada_tigalari_converter.tulu_asr_engine import TuluSpeechRecognizer
-        recognizer = TuluSpeechRecognizer()
-        res = recognizer.transcribe(args.transcribe_audio)
-        print("=" * 65)
-        print("  🎙️  Tulu Speech-to-Text Recognition Output")
-        print("=" * 65)
-        print(f"  Kannada Transcript  : {res.kannada}")
-        print(f"  Tigalari Unicode 16 : {res.tigalari}")
-        print(f"  Phonetic Latin      : {res.latin}")
-        print(f"  English Meaning     : {res.english or '(No definition found)'}")
-        print(f"  Confidence Score    : {res.confidence * 100:.1f}%")
-        print(f"  Inference Latency   : {res.latency_ms:.1f} ms")
-        print(f"  Hardware Engine     : {res.device}")
+        if args.asr_backend == "phonetic":
+            from kannada_tigalari_converter.asr.tulu_phonetic_asr import TuluPhoneticASRInference
+            engine = TuluPhoneticASRInference()
+            res = engine.transcribe(args.transcribe_audio)
+            print("=" * 65)
+            print("  🎙️  Tulu Discrete Phonetic CTC Recognition Output")
+            print("=" * 65)
+            print(f"  Discrete IDs        : {' '.join(str(c) for c in res['discrete_codes'])}")
+            print(f"  Compact Hex Bytes   : {res['discrete_hex']}")
+            print(f"  Kannada Transcript  : {res['kannada']}")
+            print(f"  Tigalari Unicode 16 : {res['tigalari']}")
+            print(f"  Phonetic Latin      : {res['romanized']}")
+            print(f"  Inference Latency   : {res['latency_ms']:.1f} ms")
+            print(f"  Hardware Engine     : {res['device']}")
+        else:
+            from kannada_tigalari_converter.asr.tulu_asr_engine import TuluSpeechRecognizer
+            recognizer = TuluSpeechRecognizer()
+            res = recognizer.transcribe(args.transcribe_audio)
+            print("=" * 65)
+            print("  🎙️  Tulu Speech-to-Text Recognition Output")
+            print("=" * 65)
+            print(f"  Kannada Transcript  : {res.kannada}")
+            print(f"  Tigalari Unicode 16 : {res.tigalari}")
+            print(f"  Phonetic Latin      : {res.latin}")
+            print(f"  English Meaning     : {res.english or '(No definition found)'}")
+            print(f"  Confidence Score    : {res.confidence * 100:.1f}%")
+            print(f"  Inference Latency   : {res.latency_ms:.1f} ms")
+            print(f"  Hardware Engine     : {res.device}")
         return
 
     if args.train_asr:
@@ -957,8 +963,15 @@ def main():
         train_tulu_asr(num_samples=args.train_samples, epochs=args.epochs)
         return
 
+    if args.train_phonetic_asr:
+        from kannada_tigalari_converter.asr.tulu_phonetic_asr import TuluPhoneticASRTrainer
+        trainer = TuluPhoneticASRTrainer()
+        trainer.train(epochs=args.epochs)
+        return
+
     # ── Morphological Analyzer Handlers ──
     if args.analyze_word:
+        from kannada_tigalari_converter.nlp.tulu_morphology import analyze as morph_analyze
         result = morph_analyze(args.analyze_word)
         print("=" * 65)
         print("  Tulu Morphological Analysis")
@@ -988,6 +1001,7 @@ def main():
         return
 
     if args.analyze_sent:
+        from kannada_tigalari_converter.nlp.tulu_morphology import analyze_sentence
         results = analyze_sentence(args.analyze_sent)
         print("=" * 65)
         print("  Tulu Sentence Morphological Analysis")
@@ -1001,11 +1015,13 @@ def main():
         return
 
     if args.lemmatize_word:
+        from kannada_tigalari_converter.nlp.tulu_morphology import lemmatize
         lemma = lemmatize(args.lemmatize_word)
         print(f"  {args.lemmatize_word} → {lemma}")
         return
 
     if args.decline_word:
+        from kannada_tigalari_converter.nlp.tulu_morphology import decline_noun, Case
         table = decline_noun(args.decline_word)
         print("=" * 70)
         print(f"  Noun Declension: {table.lemma_kannada} ({table.lemma_latin})")
@@ -1018,6 +1034,7 @@ def main():
         return
 
     if args.conjugate_word:
+        from kannada_tigalari_converter.nlp.tulu_morphology import conjugate_verb
         table = conjugate_verb(args.conjugate_word)
         print("=" * 70)
         print(f"  Verb Conjugation: {table.lemma_kannada} ({table.lemma_latin})")
@@ -1039,14 +1056,15 @@ def main():
 
     if args.segregate_quality_file:
         from kannada_tigalari_converter.nlp.dataset_quality_segregator import DatasetQualitySegregator
-        high_out = os.path.join(DATASETS_DIR, "tulu_web_corpus_high_quality.csv")
-        low_out = os.path.join(DATASETS_DIR, "tulu_web_corpus_low_quality.csv")
+        input_path = resolve_dataset_path(args.segregate_quality_file, prefer_subsets=True)
+        high_out = os.path.join(SUBSETS_DIR, "tulu_web_corpus_high_quality.csv")
+        low_out = os.path.join(SUBSETS_DIR, "tulu_web_corpus_low_quality.csv")
         seg = DatasetQualitySegregator()
-        stats = seg.segregate_file(args.segregate_quality_file, high_out, low_out)
+        stats = seg.segregate_file(input_path, high_out, low_out)
         print("=" * 65)
         print("  TULU WEB CORPUS QUALITY SEGREGATION RESULTS")
         print("=" * 65)
-        print(f"  Input File               : {args.segregate_quality_file}")
+        print(f"  Input File               : {input_path}")
         print(f"  Total Records Examined   : {stats['total_records']:,}")
         print(f"  ⭐ High-Quality Dataset : {stats['high_quality_count']:,} ({stats['high_quality_percent']}%)")
         print(f"  ⚠️  Low-Quality Quarantined: {stats['low_quality_count']:,} ({100 - stats['high_quality_percent']:.2f}%)")

@@ -95,8 +95,13 @@ def transliterate(
         from .tulu_phonetic_codec import TuluPhoneticCodec
         tokens = text.replace(',', ' ').split()
         codes = [int(p) for p in tokens if p.isdigit()]
+        if tgt == 'tigalari_custom':
+            return unicode_to_custom(TuluPhoneticCodec.decode(codes, target_format='tigalari'))
         target_fmt = tgt if tgt in ('kannada', 'tigalari', 'latin') else 'kannada'
-        return TuluPhoneticCodec.decode(codes, target_format=target_fmt)
+        out = TuluPhoneticCodec.decode(codes, target_format=target_fmt)
+        if tgt == 'tigalari' and script_mode == 'custom':
+            return unicode_to_custom(out)
+        return out
 
     if tgt == 'tigalari_custom':
         tgt = 'tigalari'

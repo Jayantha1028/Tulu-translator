@@ -13,38 +13,21 @@ for p in (CURRENT_DIR, PARENT_DIR):
     if p not in sys.path:
         sys.path.insert(0, p)
 
-try:
-    from kannada_tigalari_converter.kannada_tigalari import (
-        kannada_to_tigalari,
-        tigalari_to_kannada,
-        inspect_codepoints,
-    )
-    from kannada_tigalari_converter.tulu_phonetic import (
-        latin_to_kannada,
-        kannada_to_latin,
-    )
-    from kannada_tigalari_converter.transliterator import (
-        transliterate,
-        detect_script,
-        latin_to_tigalari,
-        tigalari_to_latin,
-    )
-except ImportError:
-    from kannada_tigalari import (
-        kannada_to_tigalari,
-        tigalari_to_kannada,
-        inspect_codepoints,
-    )
-    from tulu_phonetic import (
-        latin_to_kannada,
-        kannada_to_latin,
-    )
-    from transliterator import (
-        transliterate,
-        detect_script,
-        latin_to_tigalari,
-        tigalari_to_latin,
-    )
+from kannada_tigalari_converter.core.kannada_tigalari import (
+    kannada_to_tigalari,
+    tigalari_to_kannada,
+    inspect_codepoints,
+)
+from kannada_tigalari_converter.core.tulu_phonetic import (
+    latin_to_kannada,
+    kannada_to_latin,
+)
+from kannada_tigalari_converter.core.transliterator import (
+    transliterate,
+    detect_script,
+    latin_to_tigalari,
+    tigalari_to_latin,
+)
 
 
 class TestKannadaTigalariConverter(unittest.TestCase):
@@ -130,10 +113,10 @@ class TestKannadaTigalariConverter(unittest.TestCase):
         self.assertIn("solmelu", lat.lower())
 
     def test_historical_dictionary(self):
-        try:
-            from kannada_tigalari_converter.historical_dictionary import HISTORICAL_TULU_CORPUS, search_historical_dictionary
-        except ImportError:
-            from historical_dictionary import HISTORICAL_TULU_CORPUS, search_historical_dictionary
+        from kannada_tigalari_converter.lexicon.historical_dictionary import (
+            HISTORICAL_TULU_CORPUS,
+            search_historical_dictionary,
+        )
         self.assertEqual(len(HISTORICAL_TULU_CORPUS), 204)
         results = search_historical_dictionary("agel")
         self.assertEqual(len(results), 1)

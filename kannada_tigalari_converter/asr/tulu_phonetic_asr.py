@@ -42,13 +42,14 @@ except (ImportError, ModuleNotFoundError):
     Dataset = object
     DataLoader = None
 
-from kannada_tigalari_converter.core.tulu_phonetic_codec import (
+from ..core.paths import ROOT_DIR, MODELS_DIR, resolve_dataset_path
+from ..core.tulu_phonetic_codec import (
     TuluPhoneticCodec,
     TuluSymbol,
     encode_to_custom_code,
     decode_from_custom_code,
 )
-from kannada_tigalari_converter.asr.tulu_audio_pipeline import AudioPreprocessor
+from .tulu_audio_pipeline import AudioPreprocessor
 
 
 class TuluPhoneticAcousticModel(nn.Module if nn else object):
@@ -326,6 +327,7 @@ class TuluPhoneticASRTrainer:
 
         history = {"train_loss": [], "val_loss": []}
         best_val_loss = float("inf")
+        best_state = None
 
         t0 = time.time()
         for epoch in range(1, epochs + 1):
@@ -383,25 +385,28 @@ class TuluPhoneticASRTrainer:
             if epoch % 5 == 0 or epoch == epochs or epoch == 1:
                 print(f"  [Epoch {epoch:02d}/{epochs:02d}] Train CTC Loss: {avg_train_loss:.4f} | Val CTC Loss: {avg_val_loss:.4f}")
 
-            # Save best checkpoint
+            # Track best validation checkpoint weights
             if avg_val_loss < best_val_loss:
                 best_val_loss = avg_val_loss
-                self.save_model("best_model.pt")
+                best_state = {k: v.detach().cpu().clone() for k, v in self.model.state_dict().items()}
 
         duration = time.time() - t0
+        if best_state is not None:
+            self.model.load_state_dict(best_state)
         self.save_model("tulu_phonetic_asr.pt")
 
         # Save training summary
         summary = {
             "epochs": epochs,
             "duration_sec": round(duration, 2),
+            "initial_train_loss": history["train_loss"][0] if history["train_loss"] else None,
             "final_train_loss": history["train_loss"][-1],
             "final_val_loss": history["val_loss"][-1],
             "best_val_loss": round(best_val_loss, 4),
             "device": self.device,
             "num_samples": len(records),
             "model_architecture": "1D-CNN + BiGRU + CTC (256 classes)",
-            "output_dir": self.output_dir,
+            "output_dir": os.path.relpath(self.output_dir, ROOT_DIR),
         }
         with open(os.path.join(self.output_dir, "training_summary.json"), "w", encoding="utf-8") as f:
             json.dump(summary, f, indent=2)
@@ -436,7 +441,7 @@ class TuluPhoneticASRInference:
     def load(self, model_path: str):
         if torch is None:
             return
-        checkpoint = torch.load(model_path, map_location=self.device)
+        checkpoint = torch.load(model_path, map_location=self.device, weights_only=True)
         self.model = TuluPhoneticAcousticModel(
             n_mels=checkpoint.get("n_mels", 80),
             num_classes=checkpoint.get("num_classes", 256),

@@ -95,6 +95,18 @@ const KANNADA_TO_TIGALARI = {
   'ಽ': '\u{113B7}',
   '।': '\u{113D4}',
   '॥': '\u{113D5}',
+
+  // KTSA Modern Tulu Numerals (Proposed U+113F0 - U+113F9)
+  '೦': '\u{113F0}',
+  '೧': '\u{113F1}',
+  '೨': '\u{113F2}',
+  '೩': '\u{113F3}',
+  '೪': '\u{113F4}',
+  '೫': '\u{113F5}',
+  '೬': '\u{113F6}',
+  '೭': '\u{113F7}',
+  '೮': '\u{113F8}',
+  '೯': '\u{113F9}',
 };
 
 // Build reverse Tigalari to Kannada mapping
@@ -105,6 +117,9 @@ for (const [k, v] of Object.entries(KANNADA_TO_TIGALARI)) {
 TIGALARI_TO_KANNADA['\u{113CE}'] = '್'; // VIRAMA
 TIGALARI_TO_KANNADA['\u{113D0}'] = '್'; // CONJOINER
 TIGALARI_TO_KANNADA['\u{113CF}'] = '್'; // LOOPED VIRAMA
+TIGALARI_TO_KANNADA['\u{113CB}'] = 'ು್'; // SIGN TULU HALF U (Pu-vowel)
+TIGALARI_TO_KANNADA['\u{113FA}'] = '೧೦'; // NUMBER TEN
+TIGALARI_TO_KANNADA['\u{113FB}'] = '೧೦೦'; // NUMBER ONE HUNDRED
 
 // Vowel mappings for Latin -> Kannada
 const VOWEL_MAPPINGS = [
@@ -394,7 +409,8 @@ function kannadaToTigalari(text, formConjuncts = true, scriptMode = 'unicode') {
     .replace(/\u0CC6\u0CD6/g, 'ೈ')
     .replace(/\u0CCA\u0CD5/g, 'ೋ')
     .replace(/\u0CC6\u0CC2/g, 'ೊ')
-    .replace(/\u0CC6\u0CCC/g, 'ೌ');
+    .replace(/\u0CC6\u0CCC/g, 'ೌ')
+    .replace(/ು್/g, '\u{113CB}');
 
   const chars = Array.from(text);
   const result = [];

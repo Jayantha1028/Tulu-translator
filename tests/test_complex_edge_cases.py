@@ -24,19 +24,19 @@ for p in (CURRENT_DIR, PARENT_DIR):
     if p not in sys.path:
         sys.path.insert(0, p)
 
-from kannada_tigalari_converter.kannada_tigalari import (
+from kannada_tigalari_converter.core.kannada_tigalari import (
     kannada_to_tigalari,
     tigalari_to_kannada,
 )
-from kannada_tigalari_converter.tulu_phonetic import (
+from kannada_tigalari_converter.core.tulu_phonetic import (
     latin_to_kannada,
     kannada_to_latin,
 )
-from kannada_tigalari_converter.transliterator import (
+from kannada_tigalari_converter.core.transliterator import (
     detect_script,
     transliterate,
 )
-from kannada_tigalari_converter.tulu_morphology import (
+from kannada_tigalari_converter.nlp.tulu_morphology import (
     analyze,
     analyze_sentence,
     lemmatize,
@@ -45,7 +45,7 @@ from kannada_tigalari_converter.tulu_morphology import (
     Number,
     Mood,
 )
-from kannada_tigalari_converter.tulu_dictionary import lookup_tulu, TULU_DICTIONARY
+from kannada_tigalari_converter.lexicon.tulu_dictionary import lookup_tulu, TULU_DICTIONARY
 
 
 class TestComplexLigaturesAndConjuncts(unittest.TestCase):

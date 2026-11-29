@@ -23,16 +23,10 @@ for p in (CURRENT_DIR, PARENT_DIR):
     if p not in sys.path:
         sys.path.insert(0, p)
 
-try:
-    from kannada_tigalari_converter.kannada_tigalari import kannada_to_tigalari
-    from kannada_tigalari_converter.tulu_phonetic import kannada_to_latin
-    from kannada_tigalari_converter.tulu_nmt_pipeline import TuluMonolingualProcessor
-except ImportError:
-    from kannada_tigalari import kannada_to_tigalari
-    from tulu_phonetic import kannada_to_latin
-    from tulu_nmt_pipeline import TuluMonolingualProcessor
-
-DATASETS_DIR = os.path.join(PARENT_DIR, "datasets")
+from ..core.paths import DATASETS_DIR, SUBSETS_DIR
+from ..core.kannada_tigalari import kannada_to_tigalari
+from ..core.tulu_phonetic import kannada_to_latin
+from ..nlp.tulu_nmt_pipeline import TuluMonolingualProcessor
 
 
 class TuluWikiHarvester:
@@ -249,14 +243,15 @@ class WiktionaryTuluHarvester:
 
 
 def export_harvested_to_csv(wiki_limit: int = 30) -> Dict[str, int]:
-    """Runs the harvester and exports to CSV files in datasets/."""
+    """Runs the harvester and exports to CSV files in datasets/ and datasets/subsets/."""
     os.makedirs(DATASETS_DIR, exist_ok=True)
+    os.makedirs(SUBSETS_DIR, exist_ok=True)
     summary = {}
 
     # 1. Harvest Tulu Wikipedia
     print(f"Harvesting {wiki_limit} articles from Tulu Wikipedia (tcy.wikipedia.org)...")
     wiki_sentences = TuluWikiHarvester.harvest(max_articles=wiki_limit)
-    wiki_csv = os.path.join(DATASETS_DIR, "tulu_wikipedia_corpus.csv")
+    wiki_csv = os.path.join(SUBSETS_DIR, "tulu_wikipedia_corpus.csv")
     with open(wiki_csv, "w", encoding="utf-8", newline="") as f:
         writer = csv.writer(f)
         writer.writerow(["id", "source_article", "tulu_kannada", "tulu_tigalari", "tulu_latin", "word_count", "char_count"])
@@ -276,7 +271,7 @@ def export_harvested_to_csv(wiki_limit: int = 30) -> Dict[str, int]:
     # 2. Harvest Wiktionary Tulu lemmas
     print("Harvesting lemmas from English Wiktionary...")
     wikt_lemmas = WiktionaryTuluHarvester.harvest(limit=50)
-    wikt_csv = os.path.join(DATASETS_DIR, "wiktionary_tulu_lemmas.csv")
+    wikt_csv = os.path.join(SUBSETS_DIR, "wiktionary_tulu_lemmas.csv")
     with open(wikt_csv, "w", encoding="utf-8", newline="") as f:
         writer = csv.writer(f)
         writer.writerow(["id", "tulu_kannada", "tulu_tigalari", "tulu_latin", "source"])
@@ -287,7 +282,7 @@ def export_harvested_to_csv(wiki_limit: int = 30) -> Dict[str, int]:
 
     # 3. Create Master Consolidated Tulu Corpus with Data Cleansing & Deduplication
     master_csv = os.path.join(DATASETS_DIR, "tulu_master_consolidated_corpus.csv")
-    from kannada_tigalari_converter.data_cleaner import DeduplicatedDataset
+    from .data_cleaner import DeduplicatedDataset
     master_dataset = DeduplicatedDataset(
         filepath=master_csv,
         fieldnames=["id", "source_type", "source_name", "tulu_kannada", "tulu_tigalari", "tulu_latin", "english_meaning"],
@@ -296,7 +291,7 @@ def export_harvested_to_csv(wiki_limit: int = 30) -> Dict[str, int]:
     )
 
     # Add 1,000 words
-    from kannada_tigalari_converter.words_dataset_1000 import WORDS_DATASET_1000
+    from ..lexicon.words_dataset_1000 import WORDS_DATASET_1000
     for item in WORDS_DATASET_1000:
         master_dataset.insert({
             "source_type": "Lexicon",
@@ -308,7 +303,7 @@ def export_harvested_to_csv(wiki_limit: int = 30) -> Dict[str, int]:
         }, min_words=1, min_chars=1, min_kannada_ratio=0.3)
 
     # Add 1886 Historical Lexicon
-    from kannada_tigalari_converter.historical_dictionary import HISTORICAL_TULU_CORPUS
+    from ..lexicon.historical_dictionary import HISTORICAL_TULU_CORPUS
     for item in HISTORICAL_TULU_CORPUS:
         master_dataset.insert({
             "source_type": "Historical 1886",

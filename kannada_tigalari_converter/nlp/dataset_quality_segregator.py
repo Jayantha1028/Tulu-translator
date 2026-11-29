@@ -265,10 +265,11 @@ class DatasetQualitySegregator:
 
 def main():
     import argparse
+    from ..core.paths import SUBSETS_DIR, resolve_dataset_path
     parser = argparse.ArgumentParser(description="Segregate web-scraped dataset into high and low quality tiers")
-    parser.add_argument("--input", type=str, default="datasets/tulu_wikipedia_corpus.csv", help="Input raw CSV path")
-    parser.add_argument("--high-out", type=str, default="datasets/tulu_web_corpus_high_quality.csv", help="Output high quality CSV")
-    parser.add_argument("--low-out", type=str, default="datasets/tulu_web_corpus_low_quality.csv", help="Output low quality CSV")
+    parser.add_argument("--input", type=str, default=resolve_dataset_path("tulu_wikipedia_corpus.csv", prefer_subsets=True), help="Input raw CSV path")
+    parser.add_argument("--high-out", type=str, default=os.path.join(SUBSETS_DIR, "tulu_web_corpus_high_quality.csv"), help="Output high quality CSV")
+    parser.add_argument("--low-out", type=str, default=os.path.join(SUBSETS_DIR, "tulu_web_corpus_low_quality.csv"), help="Output low quality CSV")
     parser.add_argument("--threshold", type=float, default=0.60, help="Quality threshold (default: 0.60)")
     args = parser.parse_args()
 

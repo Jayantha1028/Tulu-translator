@@ -61,7 +61,8 @@ try:
 except ImportError:
     jiwer = None
 
-from kannada_tigalari_converter.asr.tulu_audio_pipeline import (
+from ..core.paths import ROOT_DIR, DATASETS_DIR, MODELS_DIR, resolve_dataset_path
+from .tulu_audio_pipeline import (
     AudioPreprocessor,
     SyntheticTuluAudioGenerator,
 )
@@ -287,9 +288,9 @@ class TuluASRTrainer:
                 })
 
             if len(samples) < num_samples:
-                master_csv = os.path.join(ROOT_DIR, "datasets", "tulu_master_corpus_romanized.csv")
+                master_csv = resolve_dataset_path("tulu_master_corpus_romanized.csv", prefer_subsets=True)
                 if not os.path.isfile(master_csv):
-                    master_csv = os.path.join(ROOT_DIR, "datasets", "tulu_master_consolidated_corpus.csv")
+                    master_csv = resolve_dataset_path("tulu_master_consolidated_corpus.csv")
                 if os.path.isfile(master_csv):
                     import csv
                     with open(master_csv, "r", encoding="utf-8") as f:

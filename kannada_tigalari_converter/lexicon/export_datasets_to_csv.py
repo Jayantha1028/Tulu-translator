@@ -15,17 +15,18 @@ for p in (CURRENT_DIR, PARENT_DIR):
     if p not in sys.path:
         sys.path.insert(0, p)
 
-from kannada_tigalari_converter.words_dataset_1000 import WORDS_DATASET_1000
-from kannada_tigalari_converter.words_dataset_250 import WORDS_DATASET_250
-from kannada_tigalari_converter.historical_dictionary import HISTORICAL_TULU_CORPUS
-from kannada_tigalari_converter.aatana_library_collector import get_catalog, process_book_to_corpus
-from kannada_tigalari_converter.tulu_nmt_pipeline import load_nmt_benchmark_corpus
+from ..core.paths import SUBSETS_DIR
+from .words_dataset_1000 import WORDS_DATASET_1000
+from .words_dataset_250 import WORDS_DATASET_250
+from .historical_dictionary import HISTORICAL_TULU_CORPUS
 
 
 def export_all_csvs(output_dir: str = None) -> dict:
+    from ..scrapers.aatana_library_collector import get_catalog, process_book_to_corpus
+    from ..nlp.tulu_nmt_pipeline import load_nmt_benchmark_corpus
+
     if output_dir is None:
-        subsets_dir = os.path.join(PARENT_DIR, "datasets", "subsets")
-        output_dir = subsets_dir if os.path.isdir(subsets_dir) else os.path.join(PARENT_DIR, "datasets")
+        output_dir = SUBSETS_DIR
     os.makedirs(output_dir, exist_ok=True)
 
     exported_files = {}
@@ -136,7 +137,7 @@ def export_all_csvs(output_dir: str = None) -> dict:
     # 7. Tulu Morphological Paradigms (Noun Declensions & Verb Conjugations)
     csv_morph = os.path.join(output_dir, "tulu_morphology_paradigms.csv")
     try:
-        from kannada_tigalari_converter.tulu_morphology import decline_noun, conjugate_verb, Case
+        from ..nlp.tulu_morphology import decline_noun, conjugate_verb, Case
         core_nouns = ["ಇಲ್ಲ", "ಕುಡ್ಲ", "ಮರ", "ಊರು", "ಸುದೆ", "ಕಡಲ್", "ನೀರ್", "ಪೂ", "ಕೈ", "ಕಣ್ಣ್"]
         core_verbs = ["ಬಲೆ", "ಪೋಲೆ", "ತಿನ್ಲೆ", "ಪರ್ಲೆ", "ತೂಲೆ", "ಮಲ್ಪುಲೆ", "ಕಲ್ಪುಲೆ", "ಪನ್ಲೆ", "ಬರೆಪುಲೆ", "ಓದುಲೆ"]
 

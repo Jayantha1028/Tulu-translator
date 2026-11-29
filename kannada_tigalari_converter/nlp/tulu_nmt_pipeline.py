@@ -20,12 +20,8 @@ for p in (CURRENT_DIR, PARENT_DIR):
     if p not in sys.path:
         sys.path.insert(0, p)
 
-try:
-    from kannada_tigalari_converter.kannada_tigalari import kannada_to_tigalari
-    from kannada_tigalari_converter.tulu_phonetic import kannada_to_latin
-except ImportError:
-    from kannada_tigalari import kannada_to_tigalari
-    from tulu_phonetic import kannada_to_latin
+from ..core.kannada_tigalari import kannada_to_tigalari
+from ..core.tulu_phonetic import kannada_to_latin
 
 
 class TuluNMTConfig:
@@ -98,13 +94,7 @@ class ParallelCorpusBuilder:
         Cleans and adds a parallel pair with automatic deduplication.
         Returns True if inserted, False if duplicate or invalid.
         """
-        try:
-            from kannada_tigalari_converter.scrapers.data_cleaner import DataCleaner
-        except (ImportError, ModuleNotFoundError):
-            try:
-                from scrapers.data_cleaner import DataCleaner
-            except (ImportError, ModuleNotFoundError):
-                from data_cleaner import DataCleaner
+        from ..scrapers.data_cleaner import DataCleaner
 
         clean_en = DataCleaner.clean_text(english)
         clean_tcy = DataCleaner.clean_text(tulu_kannada)

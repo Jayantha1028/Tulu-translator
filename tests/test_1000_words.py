@@ -19,40 +19,22 @@ for p in (CURRENT_DIR, PARENT_DIR):
     if p not in sys.path:
         sys.path.insert(0, p)
 
-try:
-    from kannada_tigalari_converter.kannada_tigalari import (
-        kannada_to_tigalari,
-        tigalari_to_kannada,
-        inspect_codepoints,
-    )
-    from kannada_tigalari_converter.tulu_phonetic import (
-        latin_to_kannada,
-        kannada_to_latin,
-    )
-    from kannada_tigalari_converter.transliterator import (
-        transliterate,
-        detect_script,
-        latin_to_tigalari,
-        tigalari_to_latin,
-    )
-    from kannada_tigalari_converter.words_dataset_1000 import WORDS_DATASET_1000
-except ImportError:
-    from kannada_tigalari import (
-        kannada_to_tigalari,
-        tigalari_to_kannada,
-        inspect_codepoints,
-    )
-    from tulu_phonetic import (
-        latin_to_kannada,
-        kannada_to_latin,
-    )
-    from transliterator import (
-        transliterate,
-        detect_script,
-        latin_to_tigalari,
-        tigalari_to_latin,
-    )
-    from words_dataset_1000 import WORDS_DATASET_1000
+from kannada_tigalari_converter.core.kannada_tigalari import (
+    kannada_to_tigalari,
+    tigalari_to_kannada,
+    inspect_codepoints,
+)
+from kannada_tigalari_converter.core.tulu_phonetic import (
+    latin_to_kannada,
+    kannada_to_latin,
+)
+from kannada_tigalari_converter.core.transliterator import (
+    transliterate,
+    detect_script,
+    latin_to_tigalari,
+    tigalari_to_latin,
+)
+from kannada_tigalari_converter.lexicon.words_dataset_1000 import WORDS_DATASET_1000
 
 
 class Test1000WordsFidelity(unittest.TestCase):

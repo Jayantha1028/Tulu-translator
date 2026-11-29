@@ -21,8 +21,8 @@ for p in (CURRENT_DIR, PARENT_DIR):
     if p not in sys.path:
         sys.path.insert(0, p)
 
-from kannada_tigalari_converter.data_cleaner import DataCleaner, DeduplicatedDataset
-from kannada_tigalari_converter.tulu_nmt_pipeline import ParallelCorpusBuilder
+from kannada_tigalari_converter.scrapers.data_cleaner import DataCleaner, DeduplicatedDataset
+from kannada_tigalari_converter.nlp.tulu_nmt_pipeline import ParallelCorpusBuilder
 
 
 class TestDataCleaner(unittest.TestCase):

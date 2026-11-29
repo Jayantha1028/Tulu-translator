@@ -56,37 +56,58 @@ A complete Python library, CLI, and Web Transliterator Application for the **Tul
 
 ```
 .
-├── kannada_tigalari_converter/             # Core Python Engine & NLP Library
-│   ├── core/                               # Script Conversion, Phonetics, Observability
-│   │   ├── kannada_tigalari.py             # Kannada <-> Unicode 16.0 Tigalari converter
+├── kannada_tigalari_converter/             # Layered Python Engine, NLP & ASR Suite
+│   ├── __init__.py                         # Lazy PEP 562 package exports (~4 ms import)
+│   ├── core/                               # Pure-stdlib Script Conversion, Codec & Paths
+│   │   ├── paths.py                        # Canonical ROOT/DATASETS/SUBSETS/MODELS/WEB registry
+│   │   ├── kannada_tigalari.py             # Kannada <-> Unicode 16.0 Tigalari (+ KTSA 113CB/F0-FB)
+│   │   ├── tulu_phonetic.py                # Phonetic Latin <-> Kannada / Tigalari mapper
+│   │   ├── custom_script.py                # Custom PUA script compatibility helper
+│   │   ├── tulu_phonetic_codec.py          # Standalone 1-byte Discrete Phonetic Codec (256 IDs)
 │   │   ├── transliterator.py               # Unified script detector & transliterator
 │   │   └── observability.py                # Structured telemetry and metrics tracker
-│   ├── lexicon/                            # Lexicons & Dictionaries
+│   ├── lexicon/                            # Lexicons, Romanization & Dictionaries
 │   │   ├── tulu_dictionary.py              # Modern Tulu dictionary & phonetic lookup
 │   │   ├── historical_dictionary.py        # 1886 Basel Mission historical dictionary
+│   │   ├── romanization_scheme.py          # Canonical ASCII Romanization helpers
 │   │   ├── words_dataset_250.py            # 250-word canonical subset
-│   │   └── words_dataset_1000.py           # 1,000-word benchmark corpus
-│   ├── nlp/                                # Natural Language Processing & LLM Suite
+│   │   ├── words_dataset_1000.py           # 1,000-word benchmark corpus
+│   │   └── export_datasets_to_csv.py       # Export built-in lexicons to datasets/subsets/
+│   ├── nlp/                                # Natural Language Processing, NMT & LLM Suite
 │   │   ├── sentence_translator.py          # SOV <-> SVO grammar translation engine
 │   │   ├── neural_translator.py            # Hybrid dual-engine router (Rule vs SLM)
+│   │   ├── kn_en_translator.py             # Romanized Kannada -> English translator
+│   │   ├── tulu_nmt_pipeline.py            # FLORES-200 Tulu-NMT benchmark & corpus pipeline
 │   │   ├── tulu_morphology.py              # Morphological analyzer, POS tagger, declensions
 │   │   ├── tulu_dataset_builder.py         # Memory-efficient stream dataset builder
+│   │   ├── dataset_quality_segregator.py   # Streaming O(1) web corpus quality filter
 │   │   ├── tulu_tokenizer_tool.py          # Tigalari Unicode 16.0 tokenizer patcher
 │   │   ├── tulu_llm_trainer.py             # Micro-batch LoRA trainer with --dry-run
 │   │   └── ollama_model_exporter.py        # Modelfile exporter for local SLMs
-│   ├── asr/                                # Speech Processing & TTS
-│   │   ├── tulu_audio_pipeline.py          # 16kHz audio loader, VAD trimming, Mel-spectrogram
-│   │   ├── tulu_asr_engine.py              # Whisper-tiny ASR on Apple Silicon MPS
-│   │   └── tulu_tts_engine.py              # Local acoustic formant speech synthesizer
+│   ├── scrapers/                           # Web & Digital Library Ingestion
+│   │   ├── aatana_library_collector.py     # AATA 210-book digital library collector & OCR
+│   │   ├── aatana_books_catalog.json       # Bundled AATA digital library catalog
+│   │   ├── continuous_scraper.py           # Autonomous continuous harvester (101k+ SSOT)
+│   │   ├── data_cleaner.py                 # Deduplication, sanitization & quality scoring
+│   │   └── tulu_web_scraper.py             # Wikipedia & Wiktionary corpus scraper
 │   ├── vision/                             # OCR & Handwriting Recognition
 │   │   ├── stroke_recognizer.py            # Magic Slate geometric stroke recognizer
-│   │   └── vision_ocr.py                   # Document preprocessing & Kannada OCR
+│   │   └── tulu_ocr_service.py             # Document preprocessing & Kannada/Tigalari OCR
+│   ├── asr/                                # Speech Processing, Whisper LoRA & Phonetic CTC
+│   │   ├── tulu_audio_pipeline.py          # 16kHz audio loader, VAD trimming, Mel-spectrogram
+│   │   ├── tulu_asr_engine.py              # Whisper-tiny LoRA & Discrete Phonetic CTC router
+│   │   ├── tulu_asr_trainer.py             # Whisper-LoRA MPS/CPU trainer & checkpoint exporter
+│   │   ├── tulu_phonetic_asr.py            # 256-class Discrete Phonetic CTC acoustic model
+│   │   └── tulu_tts_engine.py              # Local acoustic formant speech synthesizer
 │   ├── benchmark.py                        # Automated performance & accuracy benchmark
 │   ├── export_svg.py                       # Font-independent SVG vector card generator
 │   └── cli.py                              # Unified CLI & Multi-threaded Web Server
 ├── web/                                    # Interactive Web Studio (PWA)
 │   ├── index.html                          # Full-featured Web UI
 │   ├── app.js                              # Client controller (Audio, Canvas, Transliterator)
+│   ├── transliterator.js                   # Client-side Kannada/Tigalari/KTSA transliterator
+│   ├── dictionary.js / historical_dict.js / aatana_books.js # Client lexicon data bundles
+│   ├── style.css                           # Web Studio styling
 │   ├── manifest.json                       # Progressive Web App manifest
 │   ├── sw.js                               # Service Worker for offline asset caching
 │   └── fonts/Mallige_Unicode_v2.ttf        # Embedded Unicode 16.0 Tigalari font
@@ -98,16 +119,25 @@ A complete Python library, CLI, and Web Transliterator Application for the **Tul
 │       ├── real_speech_data/               # Standardized 16kHz mono audio (LanguagesHome + BoLI)
 │       ├── tulu_historical_gold_25k.csv    # 25,000 historical Tulu dictionary terms
 │       └── tulu_lexicon_1000.csv           # 1,000 benchmark Tulu vocabulary entries
+├── models/                                 # Trained Speech Model Checkpoints
+│   ├── tulu_phonetic_ctc/                  # Discrete 256-class Phonetic CTC (`tulu_phonetic_asr.pt`)
+│   └── tulu_whisper_lora/                  # Whisper-tiny PEFT LoRA adapter & training summary
 ├── docs/                                   # In-Depth Guides, Unicode 16.0 Spec & Architecture
 │   ├── TULU_MASTER_CORPUS_CREATION.md      # Detailed creation documentation for master corpus
 │   └── U11380.pdf                          # Official Unicode 16.0 Tulu-Tigalari Standard
-├── scripts/                                # Harvesters, corpus builders, and romanizers
+├── scripts/                                # Harvesters, corpus builders, and ASR trainers
+│   ├── build_single_source_of_truth.py     # 100k SSOT corpus builder
+│   ├── build_historical_gold_25k.py        # Historical 25k corpus builder
+│   ├── build_kn_en_corpus.py               # Kannada-English parallel corpus builder
+│   ├── romanize_corpus.py                  # Canonical corpus Romanization utility
 │   ├── harvest_boli_tulu_audio.py          # Harvester for BoLI Tulu Translation Showcase
 │   ├── harvest_languageshome_tulu_audio.py # Harvester for LanguagesHome native recordings
-│   └── build_single_source_of_truth.py     # 100k SSOT corpus builder
+│   ├── train_and_verify_asr.py             # Whisper-LoRA training & verification runner
+│   └── train_phonetic_asr.py               # Discrete Phonetic CTC ASR trainer
+├── tests/                                  # Complete unit test suite (18 test modules)
 ├── Modelfile.tulu                          # Zero-training Ollama Modelfile configuration
 ├── run_app.py                              # Launcher script for Web Studio (Port 9000)
-└── run_tests.py                            # Discovers and runs all 218 unit tests
+└── run_tests.py                            # Discovers and runs all 234 unit tests
 ```
 
 ---
@@ -219,7 +249,11 @@ Raw internet scraped data (Wikipedia, Wiktionary, OCR) contains artifacts such a
 
 ```bash
 # Segregate raw web data into high-quality and quarantined low-quality files
-python3 kannada_tigalari_converter/cli.py --segregate-quality datasets/tulu_wikipedia_corpus.csv
+python3 kannada_tigalari_converter/cli.py --segregate-quality datasets/subsets/tulu_wikipedia_corpus.csv
+
+# Encode / decode with the standalone 1-byte Custom Discrete Phonetic Codec
+python3 kannada_tigalari_converter/cli.py --encode-custom "solmelu"
+python3 kannada_tigalari_converter/cli.py --decode-custom tigalari "84 40 78 102 74 37 78 33"
 ```
 
 *Results on Wikipedia Corpus (13,929 entries):*
@@ -247,6 +281,8 @@ This repository includes a curated authentic spoken Tulu audio collection of **2
   trainer = TuluASRTrainer()
   trainer.train(num_samples=289, epochs=3, use_real_speech=True, allow_synthetic_fallback=False)
   "
+  # Transcribe with the lightweight Discrete 256-class Phonetic CTC backend
+  python3 -m kannada_tigalari_converter.cli --transcribe datasets/subsets/real_speech_data/languageshome/langhome_009.wav --asr-backend phonetic
   ```
 
 ---
@@ -254,7 +290,7 @@ This repository includes a curated authentic spoken Tulu audio collection of **2
 ### 8. Running Tests
 
 ```bash
-# Run the complete test suite (218 unit tests)
+# Run the complete test suite (234 unit tests)
 python3 run_tests.py
 ```
 

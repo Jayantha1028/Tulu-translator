@@ -20,7 +20,8 @@ from kannada_tigalari_converter.core.tulu_phonetic_codec import (
     encode_to_custom_code,
     decode_from_custom_code,
 )
-from kannada_tigalari_converter.transliterator import transliterate
+from kannada_tigalari_converter.core.transliterator import transliterate
+from kannada_tigalari_converter.core.kannada_tigalari import kannada_to_tigalari, tigalari_to_kannada
 
 
 class TestTuluPhoneticCodec(unittest.TestCase):
@@ -145,9 +146,10 @@ class TestTuluPhoneticCodec(unittest.TestCase):
         kn = transliterate(expected_ids, from_script="custom_code", to_script="kannada")
         self.assertEqual(kn, "ಸೊಲ್ಮೆಲು")
 
-        # From custom code string to Tigalari
+        # From custom code string to Tigalari (must match canonical Unicode 16.0 converter)
         tig = transliterate(expected_ids, from_script="custom_code", to_script="tigalari")
-        self.assertEqual(tig, "𑎱𑏅𑎭𑏐𑎪𑏀𑎭𑎻")
+        self.assertEqual(tig, kannada_to_tigalari("ಸೊಲ್ಮೆಲು"))
+        self.assertEqual(tig, "𑎱𑏆𑎭𑏐𑎪𑏁𑎭𑎻")
 
     def test_convenience_functions(self):
         """Verify encode_to_custom_code and decode_from_custom_code shortcuts."""
@@ -155,9 +157,32 @@ class TestTuluPhoneticCodec(unittest.TestCase):
         d = decode_from_custom_code(c, "kannada")
         self.assertEqual(d, "ಬಲೆ")
 
+    def test_roman_decoding_inherent_a_and_punctuation(self):
+        """Verify Roman decoding emits inherent 'a' properly and punctuation round-trips in Tigalari."""
+        self.assertEqual(decode_from_custom_code(encode_to_custom_code("ಬಲೆ"), "roman"), "bale")
+        self.assertEqual(decode_from_custom_code(encode_to_custom_code("ಕಮಲ"), "roman"), "kamala")
+        self.assertEqual(decode_from_custom_code(encode_to_custom_code("ಕೋಡೆ್"), "roman"), "kODae")
+
+        sent = "ಯಾನ್, ಇಲ್ಲಗ್ ಬರ್ಪೆ!"
+        tig = decode_from_custom_code(encode_to_custom_code(sent), "tigalari")
+        self.assertEqual(tig, kannada_to_tigalari(sent))
+        rt = decode_from_custom_code(encode_to_custom_code(tig), "kannada")
+        self.assertEqual(rt, sent)
+
+    def test_250_words_exact_codec_equivalence(self):
+        """Ensure TuluPhoneticCodec matches canonical Unicode 16.0 converter across all 250 benchmark words."""
+        from kannada_tigalari_converter.lexicon.words_dataset_250 import WORDS_DATASET_250
+        for item in WORDS_DATASET_250:
+            kn = item["kannada"]
+            ref_tig = kannada_to_tigalari(kn)
+            kn_codes = TuluPhoneticCodec.encode(kn)
+            tig_codes = TuluPhoneticCodec.encode(ref_tig)
+            self.assertEqual(kn_codes, tig_codes, f"Code mismatch between KN and Tigalari for {kn}")
+            self.assertEqual(TuluPhoneticCodec.decode(kn_codes, "tigalari"), ref_tig)
+            self.assertEqual(TuluPhoneticCodec.decode(tig_codes, "kannada"), kn)
+
     def test_ktsa_tulu_half_u(self):
         """Verify KTSA proposed Tulu Half-U (U+113CB, Kannada ು್)."""
-        # Word 'undu' (is / exists) with Tulu half-u: ಉಂಡು್
         text = "ಉಂಡು್"
         codes = TuluPhoneticCodec.encode(text)
         self.assertIn(TuluSymbol.TULU_HALF_U, codes)
@@ -165,26 +190,26 @@ class TestTuluPhoneticCodec(unittest.TestCase):
         tig = TuluPhoneticCodec.decode(codes, target_format="tigalari")
         self.assertIn("\U000113CB", tig)
 
-        # Reverse from Tigalari to Kannada
         kn = TuluPhoneticCodec.decode(TuluPhoneticCodec.encode(tig), target_format="kannada")
         self.assertEqual(kn, text)
 
     def test_ktsa_tulu_numerals(self):
-        """Verify KTSA proposed Tulu digits (U+113F0 - U+113F9) and numbers (10, 100)."""
-        # Check digit conversion
+        """Verify KTSA proposed Tulu digits (U+113F0 - U+113F9) and ASCII digit passthrough."""
         kannada_digits = "೦೧೨೩೪೫೬೭೮೯"
         codes = TuluPhoneticCodec.encode(kannada_digits)
-        self.assertEqual(codes, [TuluSymbol.DIGIT_0 + i for i in range(10)])
+        self.assertEqual(codes, [TuluSymbol.KANNADA_DIGIT_0 + i for i in range(10)])
 
         tig_digits = TuluPhoneticCodec.decode(codes, target_format="tigalari")
-        for i in range(10):
-            expected_cp = 0x113F0 + i
-            self.assertIn(chr(expected_cp), tig_digits)
+        expected_tig = "".join(chr(0x113F0 + i) for i in range(10))
+        self.assertEqual(tig_digits, expected_tig)
+        self.assertEqual(TuluPhoneticCodec.decode(codes, target_format="kannada"), kannada_digits)
+
+        # ASCII digits remain ASCII across Kannada and Tigalari
+        self.assertEqual(TuluPhoneticCodec.decode(TuluPhoneticCodec.encode("2026"), "tigalari"), "2026")
 
         # Check transliterator module
-        from kannada_tigalari_converter.kannada_tigalari import kannada_to_tigalari, tigalari_to_kannada
         trans_tig = kannada_to_tigalari(kannada_digits)
-        self.assertEqual(trans_tig, "".join(chr(0x113F0 + i) for i in range(10)))
+        self.assertEqual(trans_tig, expected_tig)
         rt_kn = tigalari_to_kannada(trans_tig)
         self.assertEqual(rt_kn, kannada_digits)
 

@@ -18,8 +18,8 @@ for p in (CURRENT_DIR, PARENT_DIR):
     if p not in sys.path:
         sys.path.insert(0, p)
 
-from kannada_tigalari_converter.transliterator import transliterate
-from kannada_tigalari_converter.words_dataset_1000 import WORDS_DATASET_1000
+from kannada_tigalari_converter.core.transliterator import transliterate
+from kannada_tigalari_converter.lexicon.words_dataset_1000 import WORDS_DATASET_1000
 from kannada_tigalari_converter.nlp.sentence_translator import FullSentenceTranslator
 from kannada_tigalari_converter.nlp.tulu_morphology import analyze_sentence
 from kannada_tigalari_converter.vision.stroke_recognizer import CharacterStrokeRecognizer

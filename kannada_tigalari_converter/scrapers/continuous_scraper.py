@@ -31,14 +31,14 @@ for p in (CURRENT_DIR, PARENT_DIR):
     if p not in sys.path:
         sys.path.insert(0, p)
 
-from kannada_tigalari_converter.data_cleaner import DataCleaner, DeduplicatedDataset
-from kannada_tigalari_converter.kannada_tigalari import kannada_to_tigalari
-from kannada_tigalari_converter.tulu_phonetic import kannada_to_latin
+from ..core.paths import DATASETS_DIR, SUBSETS_DIR
+from ..core.kannada_tigalari import kannada_to_tigalari
+from ..core.tulu_phonetic import kannada_to_latin
+from .data_cleaner import DataCleaner, DeduplicatedDataset
 
-DATASETS_DIR = os.path.join(PARENT_DIR, "datasets")
-CHECKPOINT_FILE = os.path.join(DATASETS_DIR, ".scraper_checkpoint.json")
+CHECKPOINT_FILE = os.path.join(SUBSETS_DIR, ".scraper_checkpoint.json")
 MASTER_CSV = os.path.join(DATASETS_DIR, "tulu_master_consolidated_corpus.csv")
-WIKI_CSV = os.path.join(DATASETS_DIR, "tulu_wikipedia_corpus.csv")
+WIKI_CSV = os.path.join(SUBSETS_DIR, "tulu_wikipedia_corpus.csv")
 
 
 class ContinuousCorpusHarvester:
@@ -220,8 +220,8 @@ class ContinuousCorpusHarvester:
             return 0
 
         print("[Harvester] Generating full morphological paradigm expansions...")
-        from kannada_tigalari_converter.tulu_morphology import decline_noun, conjugate_verb
-        from kannada_tigalari_converter.words_dataset_1000 import WORDS_DATASET_1000
+        from ..nlp.tulu_morphology import decline_noun, conjugate_verb
+        from ..lexicon.words_dataset_1000 import WORDS_DATASET_1000
 
         inserted = 0
         for item in WORDS_DATASET_1000:
@@ -232,14 +232,15 @@ class ContinuousCorpusHarvester:
             if "verb" in cat or "action" in cat:
                 try:
                     table = conjugate_verb(kn)
-                    for form in table.forms:
+                    for slot in sorted(table.forms):
+                        f = table.forms[slot]
                         ok, _ = self.master_dataset.insert({
                             "source_type": "Morphology",
-                            "source_name": f"Conjugation ({form.slot})",
-                            "tulu_kannada": form.kannada,
-                            "tulu_tigalari": form.tigalari,
-                            "tulu_latin": form.latin,
-                            "english_meaning": f"{eng} ({form.gloss})",
+                            "source_name": f"Conjugation ({slot})",
+                            "tulu_kannada": f["kannada"],
+                            "tulu_tigalari": f["tigalari"],
+                            "tulu_latin": f["latin"],
+                            "english_meaning": f"{eng} ({slot})",
                         }, min_words=1, min_chars=2, min_kannada_ratio=0.5)
                         if ok:
                             inserted += 1
@@ -274,7 +275,7 @@ class ContinuousCorpusHarvester:
             return 0
 
         print("[Harvester] Harvesting Tulu lemmas and topics from Wiktionary...")
-        from kannada_tigalari_converter.tulu_web_scraper import WiktionaryTuluHarvester
+        from .tulu_web_scraper import WiktionaryTuluHarvester
         lemmas = WiktionaryTuluHarvester.harvest(limit=2000)
         inserted = 0
         for item in lemmas:

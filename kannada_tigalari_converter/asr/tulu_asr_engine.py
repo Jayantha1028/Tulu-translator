@@ -31,11 +31,14 @@ for p in (CURRENT_DIR, PARENT_DIR, ROOT_DIR):
     if p not in sys.path:
         sys.path.insert(0, p)
 
-from kannada_tigalari_converter.tulu_audio_pipeline import AudioPreprocessor
-from kannada_tigalari_converter.kannada_tigalari import kannada_to_tigalari
-from kannada_tigalari_converter.tulu_phonetic import kannada_to_latin
-from kannada_tigalari_converter.tulu_dictionary import lookup_tulu
-from kannada_tigalari_converter.tulu_morphology import analyze as morph_analyze
+from ..core.paths import MODELS_DIR
+from .tulu_audio_pipeline import AudioPreprocessor
+from ..core.kannada_tigalari import kannada_to_tigalari, tigalari_to_kannada
+from ..core.tulu_phonetic import kannada_to_latin, latin_to_kannada
+from ..core.transliterator import detect_script
+from ..lexicon.tulu_dictionary import lookup_tulu
+from ..lexicon.words_dataset_1000 import WORDS_DATASET_1000
+from ..nlp.tulu_morphology import analyze as morph_analyze
 
 try:
     import torch
@@ -221,10 +224,6 @@ class TuluSpeechRecognizer:
             confidence = 0.0
 
         # 3. Canonical Script Normalization (ensures Kannada script for all downstream conversions)
-        from kannada_tigalari_converter.transliterator import detect_script
-        from kannada_tigalari_converter.tulu_phonetic import latin_to_kannada
-        from kannada_tigalari_converter.kannada_tigalari import tigalari_to_kannada
-
         raw_script = detect_script(kannada_text)
         if raw_script == "latin":
             canonical_kn = latin_to_kannada(kannada_text)
@@ -300,7 +299,6 @@ class TuluSpeechRecognizer:
                 kannada_text, english_trans = CONVERSATIONAL_PHRASES[best_p]
             else:
                 # Step B: Check against full dataset phrases
-                from kannada_tigalari_converter.lexicon.words_dataset_1000 import WORDS_DATASET_1000
                 latin_map = {item["latin_phonetic"].lower(): item for item in WORDS_DATASET_1000}
                 
                 best_lat = None
@@ -418,8 +416,6 @@ class TuluSpeechRecognizer:
         if not w:
             return w, ""
         import difflib
-        from kannada_tigalari_converter.lexicon.words_dataset_1000 import WORDS_DATASET_1000
-        from kannada_tigalari_converter.lexicon.tulu_dictionary import lookup_tulu
 
         d = lookup_tulu(w)
         exact = next(

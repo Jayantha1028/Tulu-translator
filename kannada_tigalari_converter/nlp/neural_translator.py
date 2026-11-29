@@ -245,8 +245,8 @@ class NeuralTuluTranslator:
 
         # 2. Historical corpus pairs
         for row in HISTORICAL_TULU_CORPUS:
-            kn = row.get("kannada", "")
-            en = row.get("english_meaning", row.get("english", ""))
+            kn = row.get("tulu_kannada", row.get("kannada", ""))
+            en = row.get("english", row.get("english_meaning", ""))
             if kn and en:
                 records.append({
                     "instruction": "Translate this 19th-century classical Tulu dictionary entry into English.",

@@ -47,6 +47,16 @@ from .tulu_phonetic_codec import (
     encode_to_custom_code,
     decode_from_custom_code,
 )
+from .paths import (
+    ROOT_DIR,
+    PACKAGE_DIR,
+    DATASETS_DIR,
+    SUBSETS_DIR,
+    MODELS_DIR,
+    DOWNLOADS_DIR,
+    WEB_DIR,
+    resolve_dataset_path,
+)
 
 __all__ = [
     "kannada_to_tigalari",
@@ -59,6 +69,14 @@ __all__ = [
     "TuluSymbol",
     "encode_to_custom_code",
     "decode_from_custom_code",
+    "ROOT_DIR",
+    "PACKAGE_DIR",
+    "DATASETS_DIR",
+    "SUBSETS_DIR",
+    "MODELS_DIR",
+    "DOWNLOADS_DIR",
+    "WEB_DIR",
+    "resolve_dataset_path",
     "detect_script",
     "latin_to_tigalari",
     "tigalari_to_latin",

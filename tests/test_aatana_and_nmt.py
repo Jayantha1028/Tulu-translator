@@ -12,7 +12,7 @@ for p in (CURRENT_DIR, PARENT_DIR):
     if p not in sys.path:
         sys.path.insert(0, p)
 
-from kannada_tigalari_converter.aatana_library_collector import (
+from kannada_tigalari_converter.scrapers.aatana_library_collector import (
     get_catalog,
     search_books,
     clean_raw_ocr_text,
@@ -21,7 +21,7 @@ from kannada_tigalari_converter.aatana_library_collector import (
     ocr_image,
     is_url,
 )
-from kannada_tigalari_converter.tulu_nmt_pipeline import (
+from kannada_tigalari_converter.nlp.tulu_nmt_pipeline import (
     TuluNMTConfig,
     TuluMonolingualProcessor,
     ParallelCorpusBuilder,
@@ -118,7 +118,7 @@ class TestAataAndNMT(unittest.TestCase):
             self.assertEqual(len(rows), 204)
 
     def test_tulu_wiki_cleaner(self):
-        from kannada_tigalari_converter.tulu_web_scraper import TuluWikiHarvester
+        from kannada_tigalari_converter.scrapers.tulu_web_scraper import TuluWikiHarvester
         sample_wiki = "'''ಅಂಗಡಿ ಗೊಬ್ಬು''':ಈ ಗೊಬ್ಬುಡು ಜೋಕುಲು ಅಂಗಡಿಡ್ ಮಲ್ಪುನ ಬ್ಯಾರೊದ ಅನುಕರಣೆನ್ ಮಲ್ಪುನಯರ್ದಾವರ ಈ ಗೊಬ್ಬುಗ್ ಅಂಗಡಿ ಗೊಬ್ಬುಂದು ಪುದರ್ ಬತ್ತ್ಂಡ್. == ಗೊಬ್ಬರೆ ಬೋಡಾಯಿನ ವಸ್ತುಲು =="
         sentences = TuluWikiHarvester.clean_wiki_text(sample_wiki)
         self.assertGreaterEqual(len(sentences), 1)
@@ -134,7 +134,7 @@ class TestAataAndNMT(unittest.TestCase):
         self.assertFalse(is_url("12"))
 
     def test_universal_book_downloader_local_file(self):
-        local_sample = os.path.join(CURRENT_DIR, "..", "kannada_tigalari_converter", "downloads", "Sodara-habba.pdf")
+        local_sample = os.path.join(CURRENT_DIR, "..", "downloads", "Sodara-habba.pdf")
         if os.path.isfile(local_sample):
             resolved = download_book(local_sample)
             self.assertTrue(os.path.isfile(resolved))

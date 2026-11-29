@@ -31,7 +31,7 @@ BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if BASE_DIR not in sys.path:
     sys.path.insert(0, BASE_DIR)
 
-from kannada_tigalari_converter.kannada_tigalari import kannada_to_tigalari
+from kannada_tigalari_converter.core.kannada_tigalari import kannada_to_tigalari
 from kannada_tigalari_converter.lexicon.romanization_scheme import to_canonical_roman
 
 SHOWCASE_PAGE_URL = "https://life.unreal-tece.co.in/showcase/boli-tulu-translation/audio-browse/page"

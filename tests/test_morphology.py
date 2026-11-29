@@ -13,7 +13,7 @@ for p in (BASE_DIR, os.path.join(BASE_DIR, "kannada_tigalari_converter")):
     if p not in sys.path:
         sys.path.insert(0, p)
 
-from kannada_tigalari_converter.tulu_morphology import (
+from kannada_tigalari_converter.nlp.tulu_morphology import (
     POS, Case, Tense, Person, Number, Mood,
     Morpheme, MorphAnalysis,
     analyze, analyze_sentence, lemmatize, pos_tag,

@@ -22,34 +22,15 @@ import urllib.parse
 from typing import List, Dict, Optional, Tuple, Union
 
 import unicodedata
-from PIL import Image
-import pymupdf
-import pytesseract
+from typing import Any, List, Dict, Optional, Tuple, Union
+
+from ..core import kannada_to_tigalari, kannada_to_latin
+from ..core.paths import DOWNLOADS_DIR
 
 CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
-PARENT_DIR = os.path.dirname(CURRENT_DIR)
-ROOT_DIR = os.path.dirname(PARENT_DIR)
-for p in (CURRENT_DIR, PARENT_DIR, ROOT_DIR):
-    if p not in sys.path:
-        sys.path.insert(0, p)
-
-try:
-    from kannada_tigalari_converter.core import kannada_to_tigalari, kannada_to_latin
-except ImportError:
-    try:
-        from kannada_tigalari_converter.kannada_tigalari import kannada_to_tigalari
-        from kannada_tigalari_converter.tulu_phonetic import kannada_to_latin
-    except ImportError:
-        from kannada_tigalari import kannada_to_tigalari
-        from tulu_phonetic import kannada_to_latin
-
-
 CATALOG_FILE = os.path.join(CURRENT_DIR, "aatana_books_catalog.json")
-if not os.path.isfile(CATALOG_FILE):
-    CATALOG_FILE = os.path.join(PARENT_DIR, "aatana_books_catalog.json")
-DEFAULT_CACHE_DIR = os.path.join(ROOT_DIR, "downloads")
-if not os.path.isdir(DEFAULT_CACHE_DIR):
-    os.makedirs(DEFAULT_CACHE_DIR, exist_ok=True)
+DEFAULT_CACHE_DIR = DOWNLOADS_DIR
+os.makedirs(DEFAULT_CACHE_DIR, exist_ok=True)
 
 
 # ==============================================================================
@@ -210,7 +191,7 @@ download_book_pdf = download_book
 # ==============================================================================
 
 def ocr_image(
-    image_input: Union[str, Image.Image, bytes],
+    image_input: Union[str, Any, bytes],
     lang: str = "kan+eng",
     tess_config: str = "--psm 1"
 ) -> str:
@@ -218,6 +199,9 @@ def ocr_image(
     Performs OCR directly on a single image (file path, PIL Image, or image bytes).
     Supports multiple languages simultaneously (e.g. 'kan+eng', 'kan', 'san').
     """
+    from PIL import Image
+    import pytesseract
+
     if isinstance(image_input, str):
         if not os.path.isfile(image_input):
             raise FileNotFoundError(f"Image not found: {image_input}")
@@ -244,11 +228,15 @@ def ocr_pdf_pages(
     page_numbers: Optional[List[int]] = None,
     dpi: int = 200,
     lang: str = "kan"
-) -> List[Dict[str, any]]:
+) -> List[Dict[str, Any]]:
     """
     Performs OCR on specified pages of any PDF document.
     Extracts high-resolution page bitmaps using PyMuPDF and runs Tesseract OCR.
     """
+    from PIL import Image
+    import pymupdf
+    import pytesseract
+
     if not os.path.isfile(pdf_path):
         raise FileNotFoundError(f"PDF document not found: {pdf_path}")
 

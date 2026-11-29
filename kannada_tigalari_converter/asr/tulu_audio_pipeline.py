@@ -331,7 +331,7 @@ def generate_baseline_paired_dataset(output_dir: str, num_samples: int = 25) -> 
     Generates an initial ground-truth paired audio dataset (Audio WAV <-> Multi-Script Text)
     from core Tulu vocabulary words.
     """
-    from kannada_tigalari_converter.words_dataset_250 import WORDS_DATASET_250
+    from ..lexicon.words_dataset_250 import WORDS_DATASET_250
     import csv
 
     os.makedirs(output_dir, exist_ok=True)

@@ -17,11 +17,11 @@ BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if BASE_DIR not in sys.path:
     sys.path.insert(0, BASE_DIR)
 
-from kannada_tigalari_converter.tulu_audio_pipeline import (
+from kannada_tigalari_converter.asr.tulu_audio_pipeline import (
     AudioPreprocessor,
     SyntheticTuluAudioGenerator
 )
-from kannada_tigalari_converter.tulu_asr_engine import (
+from kannada_tigalari_converter.asr.tulu_asr_engine import (
     TuluSpeechRecognizer,
     TuluASRResult
 )
@@ -224,6 +224,42 @@ class TestTuluSpeechRecognizer(unittest.TestCase):
             self.assertTrue(bool(sample["text_kannada"]))
             self.assertTrue(bool(sample["text_romanized"]))
             self.assertTrue(any(src in sample.get("source", "") for src in ["LanguagesHome", "BoLI"]))
+
+
+class TestPhoneticCTCModel(unittest.TestCase):
+    """Test suite for the 256-class Discrete Phonetic CTC Acoustic Model."""
+
+    def test_forward_and_greedy_ctc_decode(self):
+        if asr_engine.torch is None:
+            self.skipTest("PyTorch is not installed")
+        torch = asr_engine.torch
+        from kannada_tigalari_converter.asr.tulu_phonetic_asr import (
+            TuluPhoneticAcousticModel,
+            TuluPhoneticASRInference,
+        )
+
+        model = TuluPhoneticAcousticModel(num_classes=256)
+        dummy_mel = torch.randn(2, 80, 100)
+        log_probs = model(dummy_mel)
+        self.assertEqual(log_probs.shape, (25, 2, 256))
+
+        decoded = model.decode_greedy(dummy_mel)
+        self.assertEqual(len(decoded), 2)
+        for seq in decoded:
+            self.assertIsInstance(seq, list)
+            self.assertTrue(all(0 < c < 256 for c in seq))
+
+        # Check saved checkpoint inference if present locally
+        model_ckpt = os.path.join(BASE_DIR, "models", "tulu_phonetic_ctc", "tulu_phonetic_asr.pt")
+        if os.path.isfile(model_ckpt):
+            sample_wav = os.path.join(BASE_DIR, "datasets", "subsets", "real_speech_data", "languageshome", "langhome_001.wav")
+            if os.path.isfile(sample_wav):
+                engine = TuluPhoneticASRInference(model_path=model_ckpt, device="cpu")
+                out = engine.transcribe(sample_wav)
+                self.assertIn("discrete_codes", out)
+                self.assertIn("kannada", out)
+                self.assertIn("tigalari", out)
+                self.assertIn("romanized", out)
 
 
 if __name__ == "__main__":

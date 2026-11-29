@@ -16,7 +16,7 @@ for p in (CURRENT_DIR, PARENT_DIR):
     if p not in sys.path:
         sys.path.insert(0, p)
 
-from kannada_tigalari_converter.transliterator import transliterate, detect_script, inspect_codepoints
+from kannada_tigalari_converter.core.transliterator import transliterate, detect_script, inspect_codepoints
 
 
 class TuluSvgExporter:

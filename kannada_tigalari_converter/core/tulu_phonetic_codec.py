@@ -11,13 +11,12 @@ Architectural Principle:
                     diacritics into our own atomic, 1-byte discrete integer IDs
                     (TuluCodes: 0 to 255). No multi-byte UTF-8 bloat, no token
                     fragmentation, 100% deterministic math.
-3. OUTPUT BOUNDARY: Decodes custom IDs back to official Unicode 16.0 Tigalari,
-                    Kannada script, or Roman ASCII strictly for screen display.
+3. OUTPUT BOUNDARY: Decodes custom IDs back to official Unicode 16.0 Tigalari
+                    (U+11380-U+113FF), Kannada script, or Roman ASCII for display.
 """
 
-from typing import List, Dict, Optional, Union, Tuple, Any
+from typing import Dict, List, Optional, Sequence, Union
 import unicodedata
-import numpy as np
 
 
 class TuluSymbol:
@@ -45,8 +44,10 @@ class TuluSymbol:
     VOWEL_O = 21
     VOWEL_OO = 22
     VOWEL_AU = 23
-    VOWEL_TULU_AE = 24       # Tulu unique open-e (Kannada ೆ್ / Baraha 'ae')
+    VOWEL_TULU_AE = 24       # Tulu unique open-e (Kannada ಎ್ / Baraha 'ae')
     VOWEL_TULU_AAE = 25      # Tulu long open-e
+    VOWEL_VOCALIC_L = 26     # ಌ (U+11388)
+    VOWEL_VOCALIC_LL = 27    # ೡ (U+11389)
 
     # Dependent Vowels / Matras (30 - 49)
     MATRA_AA = 30
@@ -62,10 +63,12 @@ class TuluSymbol:
     MATRA_O = 40
     MATRA_OO = 41
     MATRA_AU = 42
-    MATRA_TULU_AE = 43       # Dependent Tulu open-e matra
+    MATRA_TULU_AE = 43       # Dependent Tulu open-e matra (ೆ್)
     MATRA_TULU_AAE = 44
+    MATRA_VOCALIC_L = 45     # ೢ (U+113BF)
+    MATRA_VOCALIC_LL = 46    # ೣ (U+113C0)
 
-    # Consonants - Pure base consonants without inherent vowel (50 - 99)
+    # Consonants - Pure base consonants without inherent vowel (50 - 85)
     # Velar (ಕ-ವರ್ಗ)
     CONS_K = 50
     CONS_KH = 51
@@ -110,13 +113,17 @@ class TuluSymbol:
     CONS_H = 85              # ಹ
 
     # Modifiers & Structural Markers (100 - 119)
-    ANUSVARA = 100           # ಂ / M
-    VISARGA = 101            # ಃ / H
-    VIRAMA = 102             # Pure consonant deadener (್ / halant)
+    ANUSVARA = 100           # ಂ / M (U+113CC)
+    VISARGA = 101            # ಃ / H (U+113CD)
+    VIRAMA = 102             # Pure consonant deadener (್ / halant U+113CE)
     CONJOINER = 103          # Tigalari conjunct stacking conjoiner (U+113D0)
     TULU_HALF_U = 104        # Tulu Half-U / Pu-vowel (KTSA proposed U+113CB, Kannada ು್)
+    CANDRABINDU = 105        # ಁ (U+113CA)
+    AVAGRAHA = 106           # ಽ (U+113B7)
+    ZWNJ = 107               # \u200C Zero-Width Non-Joiner
+    ZWJ = 108                # \u200D Zero-Width Joiner
 
-    # Digits (120 - 129)
+    # ASCII Digits (120 - 129)
     DIGIT_0 = 120
     DIGIT_1 = 121
     DIGIT_2 = 122
@@ -128,7 +135,7 @@ class TuluSymbol:
     DIGIT_8 = 128
     DIGIT_9 = 129
 
-    # Common Punctuation (130 - 149)
+    # Punctuation & Numerals (130 - 159)
     PUNCT_PERIOD = 130
     PUNCT_COMMA = 131
     PUNCT_EXCLAMATION = 132
@@ -138,10 +145,22 @@ class TuluSymbol:
     PUNCT_HYPHEN = 136
     PUNCT_QUOTE_SINGLE = 137
     PUNCT_QUOTE_DOUBLE = 138
+    DANDA = 139              # । (U+113D4)
+    NUMBER_10 = 140          # Tulu-Tigalari Number Ten (KTSA U+113FA)
+    NUMBER_100 = 141         # Tulu-Tigalari Number Hundred (KTSA U+113FB)
+    DOUBLE_DANDA = 142       # ॥ (U+113D5)
 
-    # Additional Numerical Signs (140 - 149, KTSA L2/25-063, L2/25-095)
-    NUMBER_10 = 140          # Tulu-Tigalari Number Ten (U+113FA)
-    NUMBER_100 = 141         # Tulu-Tigalari Number Hundred (U+113FB)
+    # Native Kannada / Tigalari Numerals (150 - 159, KTSA U+113F0 - U+113F9)
+    KANNADA_DIGIT_0 = 150
+    KANNADA_DIGIT_1 = 151
+    KANNADA_DIGIT_2 = 152
+    KANNADA_DIGIT_3 = 153
+    KANNADA_DIGIT_4 = 154
+    KANNADA_DIGIT_5 = 155
+    KANNADA_DIGIT_6 = 156
+    KANNADA_DIGIT_7 = 157
+    KANNADA_DIGIT_8 = 158
+    KANNADA_DIGIT_9 = 159
 
 
 # Symbolic name lookup table
@@ -156,8 +175,15 @@ CODE_TO_NAME: Dict[int, str] = {
 # Bidirectional Mappings for Discrete Tulu Codec
 # ---------------------------------------------------------------------------
 
-# Kannada char -> Custom ID
+# Kannada char / multi-char digraph -> Custom ID
 KANNADA_TO_CODE: Dict[str, int] = {
+    # Multi-char Tulu Phonetic Digraphs (checked before single-char lookup)
+    'ಆೆ್': TuluSymbol.VOWEL_TULU_AAE,
+    'ಾೆ್': TuluSymbol.MATRA_TULU_AAE,
+    'ಎ್': TuluSymbol.VOWEL_TULU_AE,
+    'ೆ್': TuluSymbol.MATRA_TULU_AE,
+    'ು್': TuluSymbol.TULU_HALF_U,
+
     # Independent Vowels
     'ಅ': TuluSymbol.VOWEL_A,
     'ಆ': TuluSymbol.VOWEL_AA,
@@ -167,13 +193,14 @@ KANNADA_TO_CODE: Dict[str, int] = {
     'ಊ': TuluSymbol.VOWEL_UU,
     'ಋ': TuluSymbol.VOWEL_VOCALIC_R,
     'ೠ': TuluSymbol.VOWEL_VOCALIC_RR,
+    'ಌ': TuluSymbol.VOWEL_VOCALIC_L,
+    'ೡ': TuluSymbol.VOWEL_VOCALIC_LL,
     'ಎ': TuluSymbol.VOWEL_E,
     'ಏ': TuluSymbol.VOWEL_EE,
     'ಐ': TuluSymbol.VOWEL_AI,
     'ಒ': TuluSymbol.VOWEL_O,
     'ಓ': TuluSymbol.VOWEL_OO,
     'ಔ': TuluSymbol.VOWEL_AU,
-    'ಎ್': TuluSymbol.VOWEL_TULU_AE,
 
     # Matras
     'ಾ': TuluSymbol.MATRA_AA,
@@ -183,13 +210,14 @@ KANNADA_TO_CODE: Dict[str, int] = {
     'ೂ': TuluSymbol.MATRA_UU,
     'ೃ': TuluSymbol.MATRA_VOCALIC_R,
     'ೄ': TuluSymbol.MATRA_VOCALIC_RR,
+    'ೢ': TuluSymbol.MATRA_VOCALIC_L,
+    'ೣ': TuluSymbol.MATRA_VOCALIC_LL,
     'ೆ': TuluSymbol.MATRA_E,
     'ೇ': TuluSymbol.MATRA_EE,
     'ೈ': TuluSymbol.MATRA_AI,
     'ೊ': TuluSymbol.MATRA_O,
     'ೋ': TuluSymbol.MATRA_OO,
     'ೌ': TuluSymbol.MATRA_AU,
-    'ೆ್': TuluSymbol.MATRA_TULU_AE,
 
     # Consonants
     'ಕ': TuluSymbol.CONS_K,
@@ -229,21 +257,27 @@ KANNADA_TO_CODE: Dict[str, int] = {
     'ಸ': TuluSymbol.CONS_S,
     'ಹ': TuluSymbol.CONS_H,
 
-    # Signs
+    # Signs & Markers
     'ಂ': TuluSymbol.ANUSVARA,
     'ಃ': TuluSymbol.VISARGA,
     '್': TuluSymbol.VIRAMA,
-    'ು್': TuluSymbol.TULU_HALF_U,  # Tulu Half-U / Pu-vowel (KTSA U+113CB)
+    'ಁ': TuluSymbol.CANDRABINDU,
+    'ಽ': TuluSymbol.AVAGRAHA,
+    '\u200C': TuluSymbol.ZWNJ,
+    '\u200D': TuluSymbol.ZWJ,
 
-    # Digits
+    # ASCII Digits
     '0': TuluSymbol.DIGIT_0, '1': TuluSymbol.DIGIT_1, '2': TuluSymbol.DIGIT_2,
     '3': TuluSymbol.DIGIT_3, '4': TuluSymbol.DIGIT_4, '5': TuluSymbol.DIGIT_5,
     '6': TuluSymbol.DIGIT_6, '7': TuluSymbol.DIGIT_7, '8': TuluSymbol.DIGIT_8,
     '9': TuluSymbol.DIGIT_9,
-    '೦': TuluSymbol.DIGIT_0, '೧': TuluSymbol.DIGIT_1, '೨': TuluSymbol.DIGIT_2,
-    '೩': TuluSymbol.DIGIT_3, '೪': TuluSymbol.DIGIT_4, '೫': TuluSymbol.DIGIT_5,
-    '೬': TuluSymbol.DIGIT_6, '೭': TuluSymbol.DIGIT_7, '೮': TuluSymbol.DIGIT_8,
-    '೯': TuluSymbol.DIGIT_9,
+
+    # Native Kannada Numerals
+    '೦': TuluSymbol.KANNADA_DIGIT_0, '೧': TuluSymbol.KANNADA_DIGIT_1,
+    '೨': TuluSymbol.KANNADA_DIGIT_2, '೩': TuluSymbol.KANNADA_DIGIT_3,
+    '೪': TuluSymbol.KANNADA_DIGIT_4, '೫': TuluSymbol.KANNADA_DIGIT_5,
+    '೬': TuluSymbol.KANNADA_DIGIT_6, '೭': TuluSymbol.KANNADA_DIGIT_7,
+    '೮': TuluSymbol.KANNADA_DIGIT_8, '೯': TuluSymbol.KANNADA_DIGIT_9,
 
     # Punctuation
     '.': TuluSymbol.PUNCT_PERIOD,
@@ -255,12 +289,20 @@ KANNADA_TO_CODE: Dict[str, int] = {
     '-': TuluSymbol.PUNCT_HYPHEN,
     "'": TuluSymbol.PUNCT_QUOTE_SINGLE,
     '"': TuluSymbol.PUNCT_QUOTE_DOUBLE,
+    '।': TuluSymbol.DANDA,
+    '॥': TuluSymbol.DOUBLE_DANDA,
     ' ': TuluSymbol.SPACE,
     '\n': TuluSymbol.NEWLINE,
 }
 
-# Unicode 16.0 Tigalari char -> Custom ID
+# Unicode 16.0 Tigalari char / sequence -> Custom ID (strictly matching U+11380-U+113FF)
 TIGALARI_TO_CODE: Dict[str, int] = {
+    # Multi-codepoint Tulu phonetic ligatures
+    '\U00011381\U000113C1\U000113CE': TuluSymbol.VOWEL_TULU_AAE,
+    '\U000113B8\U000113C1\U000113CE': TuluSymbol.MATRA_TULU_AAE,
+    '\U0001138A\U000113CE': TuluSymbol.VOWEL_TULU_AE,
+    '\U000113C1\U000113CE': TuluSymbol.MATRA_TULU_AE,
+
     # Independent Vowels
     '\U00011380': TuluSymbol.VOWEL_A,
     '\U00011381': TuluSymbol.VOWEL_AA,
@@ -270,7 +312,10 @@ TIGALARI_TO_CODE: Dict[str, int] = {
     '\U00011385': TuluSymbol.VOWEL_UU,
     '\U00011386': TuluSymbol.VOWEL_VOCALIC_R,
     '\U00011387': TuluSymbol.VOWEL_VOCALIC_RR,
+    '\U00011388': TuluSymbol.VOWEL_VOCALIC_L,
+    '\U00011389': TuluSymbol.VOWEL_VOCALIC_LL,
     '\U0001138A': TuluSymbol.VOWEL_E,
+    '\U0001138C': TuluSymbol.VOWEL_E,   # Archaic variant
     '\U0001138B': TuluSymbol.VOWEL_EE,
     '\U0001138E': TuluSymbol.VOWEL_AI,
     '\U0001138F': TuluSymbol.VOWEL_O,
@@ -285,12 +330,15 @@ TIGALARI_TO_CODE: Dict[str, int] = {
     '\U000113BC': TuluSymbol.MATRA_UU,
     '\U000113BD': TuluSymbol.MATRA_VOCALIC_R,
     '\U000113BE': TuluSymbol.MATRA_VOCALIC_RR,
-    '\U000113C0': TuluSymbol.MATRA_E,
-    '\U000113C1': TuluSymbol.MATRA_EE,
-    '\U000113C2': TuluSymbol.MATRA_AI,
-    '\U000113C5': TuluSymbol.MATRA_O,
-    '\U000113C6': TuluSymbol.MATRA_OO,
-    '\U000113C7': TuluSymbol.MATRA_AU,
+    '\U000113BF': TuluSymbol.MATRA_VOCALIC_L,
+    '\U000113C0': TuluSymbol.MATRA_VOCALIC_LL,
+    '\U000113C1': TuluSymbol.MATRA_E,
+    '\U000113C3': TuluSymbol.MATRA_E,   # Archaic variant
+    '\U000113C2': TuluSymbol.MATRA_EE,
+    '\U000113C5': TuluSymbol.MATRA_AI,
+    '\U000113C6': TuluSymbol.MATRA_O,
+    '\U000113C7': TuluSymbol.MATRA_OO,
+    '\U000113C8': TuluSymbol.MATRA_AU,
 
     # Consonants
     '\U00011392': TuluSymbol.CONS_K,
@@ -323,32 +371,55 @@ TIGALARI_TO_CODE: Dict[str, int] = {
     '\U000113B4': TuluSymbol.CONS_RR_DRAVIDIAN,
     '\U000113AD': TuluSymbol.CONS_L,
     '\U000113B3': TuluSymbol.CONS_L_RETRO,
+    '\U000113B5': TuluSymbol.CONS_ZH_DRAVIDIAN,
     '\U000113AE': TuluSymbol.CONS_V,
     '\U000113AF': TuluSymbol.CONS_SH_PALATAL,
     '\U000113B0': TuluSymbol.CONS_SH_RETRO,
     '\U000113B1': TuluSymbol.CONS_S,
     '\U000113B2': TuluSymbol.CONS_H,
 
-    # Signs
-    '\U000113B7': TuluSymbol.ANUSVARA,
-    '\U000113C9': TuluSymbol.VISARGA,
+    # Signs & Markers
+    '\U000113CC': TuluSymbol.ANUSVARA,
+    '\U000113CD': TuluSymbol.VISARGA,
+    '\U000113CA': TuluSymbol.CANDRABINDU,
+    '\U000113B7': TuluSymbol.AVAGRAHA,
     '\U000113CE': TuluSymbol.VIRAMA,
-    '\U000113D0': TuluSymbol.CONJOINER,
+    '\U000113CF': TuluSymbol.VIRAMA,
+    '\U000113D0': TuluSymbol.VIRAMA,       # Normalized to discrete VIRAMA internally
     '\U000113CB': TuluSymbol.TULU_HALF_U,  # KTSA U+113CB Tulu Half-U sign
+    '\u200C': TuluSymbol.ZWNJ,
+    '\u200D': TuluSymbol.ZWJ,
 
-    # Numerals (KTSA U+113F0 - U+113FB)
-    '\U000113F0': TuluSymbol.DIGIT_0,
-    '\U000113F1': TuluSymbol.DIGIT_1,
-    '\U000113F2': TuluSymbol.DIGIT_2,
-    '\U000113F3': TuluSymbol.DIGIT_3,
-    '\U000113F4': TuluSymbol.DIGIT_4,
-    '\U000113F5': TuluSymbol.DIGIT_5,
-    '\U000113F6': TuluSymbol.DIGIT_6,
-    '\U000113F7': TuluSymbol.DIGIT_7,
-    '\U000113F8': TuluSymbol.DIGIT_8,
-    '\U000113F9': TuluSymbol.DIGIT_9,
+    # KTSA Numerals (U+113F0 - U+113FB)
+    '\U000113F0': TuluSymbol.KANNADA_DIGIT_0,
+    '\U000113F1': TuluSymbol.KANNADA_DIGIT_1,
+    '\U000113F2': TuluSymbol.KANNADA_DIGIT_2,
+    '\U000113F3': TuluSymbol.KANNADA_DIGIT_3,
+    '\U000113F4': TuluSymbol.KANNADA_DIGIT_4,
+    '\U000113F5': TuluSymbol.KANNADA_DIGIT_5,
+    '\U000113F6': TuluSymbol.KANNADA_DIGIT_6,
+    '\U000113F7': TuluSymbol.KANNADA_DIGIT_7,
+    '\U000113F8': TuluSymbol.KANNADA_DIGIT_8,
+    '\U000113F9': TuluSymbol.KANNADA_DIGIT_9,
     '\U000113FA': TuluSymbol.NUMBER_10,
     '\U000113FB': TuluSymbol.NUMBER_100,
+
+    # ASCII Digits & Shared Punctuation
+    '0': TuluSymbol.DIGIT_0, '1': TuluSymbol.DIGIT_1, '2': TuluSymbol.DIGIT_2,
+    '3': TuluSymbol.DIGIT_3, '4': TuluSymbol.DIGIT_4, '5': TuluSymbol.DIGIT_5,
+    '6': TuluSymbol.DIGIT_6, '7': TuluSymbol.DIGIT_7, '8': TuluSymbol.DIGIT_8,
+    '9': TuluSymbol.DIGIT_9,
+    '.': TuluSymbol.PUNCT_PERIOD,
+    ',': TuluSymbol.PUNCT_COMMA,
+    '!': TuluSymbol.PUNCT_EXCLAMATION,
+    '?': TuluSymbol.PUNCT_QUESTION,
+    ':': TuluSymbol.PUNCT_COLON,
+    ';': TuluSymbol.PUNCT_SEMICOLON,
+    '-': TuluSymbol.PUNCT_HYPHEN,
+    "'": TuluSymbol.PUNCT_QUOTE_SINGLE,
+    '"': TuluSymbol.PUNCT_QUOTE_DOUBLE,
+    '\U000113D4': TuluSymbol.DANDA,
+    '\U000113D5': TuluSymbol.DOUBLE_DANDA,
     ' ': TuluSymbol.SPACE,
     '\n': TuluSymbol.NEWLINE,
 }
@@ -364,6 +435,8 @@ CODE_TO_KANNADA: Dict[int, str] = {
     TuluSymbol.VOWEL_UU: 'ಊ',
     TuluSymbol.VOWEL_VOCALIC_R: 'ಋ',
     TuluSymbol.VOWEL_VOCALIC_RR: 'ೠ',
+    TuluSymbol.VOWEL_VOCALIC_L: 'ಌ',
+    TuluSymbol.VOWEL_VOCALIC_LL: 'ೡ',
     TuluSymbol.VOWEL_E: 'ಎ',
     TuluSymbol.VOWEL_EE: 'ಏ',
     TuluSymbol.VOWEL_AI: 'ಐ',
@@ -381,6 +454,8 @@ CODE_TO_KANNADA: Dict[int, str] = {
     TuluSymbol.MATRA_UU: 'ೂ',
     TuluSymbol.MATRA_VOCALIC_R: 'ೃ',
     TuluSymbol.MATRA_VOCALIC_RR: 'ೄ',
+    TuluSymbol.MATRA_VOCALIC_L: 'ೢ',
+    TuluSymbol.MATRA_VOCALIC_LL: 'ೣ',
     TuluSymbol.MATRA_E: 'ೆ',
     TuluSymbol.MATRA_EE: 'ೇ',
     TuluSymbol.MATRA_AI: 'ೈ',
@@ -431,11 +506,13 @@ CODE_TO_KANNADA: Dict[int, str] = {
     # Modifiers
     TuluSymbol.ANUSVARA: 'ಂ',
     TuluSymbol.VISARGA: 'ಃ',
+    TuluSymbol.CANDRABINDU: 'ಁ',
+    TuluSymbol.AVAGRAHA: 'ಽ',
     TuluSymbol.VIRAMA: '್',
-    TuluSymbol.CONJOINER: '್',  # Maps to virama in Kannada script
-    TuluSymbol.TULU_HALF_U: 'ು್',  # Tulu Half-U / Pu-vowel (KTSA U+113CB)
-    TuluSymbol.NUMBER_10: '೧೦',
-    TuluSymbol.NUMBER_100: '೧೦೦',
+    TuluSymbol.CONJOINER: '್',
+    TuluSymbol.TULU_HALF_U: 'ು್',
+    TuluSymbol.ZWNJ: '\u200C',
+    TuluSymbol.ZWJ: '\u200D',
 
     # Space & Punctuation
     TuluSymbol.SPACE: ' ',
@@ -449,10 +526,19 @@ CODE_TO_KANNADA: Dict[int, str] = {
     TuluSymbol.PUNCT_HYPHEN: '-',
     TuluSymbol.PUNCT_QUOTE_SINGLE: "'",
     TuluSymbol.PUNCT_QUOTE_DOUBLE: '"',
+    TuluSymbol.DANDA: '।',
+    TuluSymbol.DOUBLE_DANDA: '॥',
     TuluSymbol.DIGIT_0: '0', TuluSymbol.DIGIT_1: '1', TuluSymbol.DIGIT_2: '2',
     TuluSymbol.DIGIT_3: '3', TuluSymbol.DIGIT_4: '4', TuluSymbol.DIGIT_5: '5',
     TuluSymbol.DIGIT_6: '6', TuluSymbol.DIGIT_7: '7', TuluSymbol.DIGIT_8: '8',
     TuluSymbol.DIGIT_9: '9',
+    TuluSymbol.KANNADA_DIGIT_0: '೦', TuluSymbol.KANNADA_DIGIT_1: '೧',
+    TuluSymbol.KANNADA_DIGIT_2: '೨', TuluSymbol.KANNADA_DIGIT_3: '೩',
+    TuluSymbol.KANNADA_DIGIT_4: '೪', TuluSymbol.KANNADA_DIGIT_5: '೫',
+    TuluSymbol.KANNADA_DIGIT_6: '೬', TuluSymbol.KANNADA_DIGIT_7: '೭',
+    TuluSymbol.KANNADA_DIGIT_8: '೮', TuluSymbol.KANNADA_DIGIT_9: '೯',
+    TuluSymbol.NUMBER_10: '೧೦',
+    TuluSymbol.NUMBER_100: '೧೦೦',
 }
 
 CODE_TO_TIGALARI: Dict[int, str] = {
@@ -465,6 +551,8 @@ CODE_TO_TIGALARI: Dict[int, str] = {
     TuluSymbol.VOWEL_UU: '\U00011385',
     TuluSymbol.VOWEL_VOCALIC_R: '\U00011386',
     TuluSymbol.VOWEL_VOCALIC_RR: '\U00011387',
+    TuluSymbol.VOWEL_VOCALIC_L: '\U00011388',
+    TuluSymbol.VOWEL_VOCALIC_LL: '\U00011389',
     TuluSymbol.VOWEL_E: '\U0001138A',
     TuluSymbol.VOWEL_EE: '\U0001138B',
     TuluSymbol.VOWEL_AI: '\U0001138E',
@@ -474,7 +562,7 @@ CODE_TO_TIGALARI: Dict[int, str] = {
     TuluSymbol.VOWEL_TULU_AE: '\U0001138A\U000113CE',
     TuluSymbol.VOWEL_TULU_AAE: '\U00011381\U000113C1\U000113CE',
 
-    # Matras
+    # Matras (aligned 1:1 with Unicode 16.0 Tigalari)
     TuluSymbol.MATRA_AA: '\U000113B8',
     TuluSymbol.MATRA_I: '\U000113B9',
     TuluSymbol.MATRA_II: '\U000113BA',
@@ -482,12 +570,14 @@ CODE_TO_TIGALARI: Dict[int, str] = {
     TuluSymbol.MATRA_UU: '\U000113BC',
     TuluSymbol.MATRA_VOCALIC_R: '\U000113BD',
     TuluSymbol.MATRA_VOCALIC_RR: '\U000113BE',
-    TuluSymbol.MATRA_E: '\U000113C0',
-    TuluSymbol.MATRA_EE: '\U000113C1',
-    TuluSymbol.MATRA_AI: '\U000113C2',
-    TuluSymbol.MATRA_O: '\U000113C5',
-    TuluSymbol.MATRA_OO: '\U000113C6',
-    TuluSymbol.MATRA_AU: '\U000113C7',
+    TuluSymbol.MATRA_VOCALIC_L: '\U000113BF',
+    TuluSymbol.MATRA_VOCALIC_LL: '\U000113C0',
+    TuluSymbol.MATRA_E: '\U000113C1',
+    TuluSymbol.MATRA_EE: '\U000113C2',
+    TuluSymbol.MATRA_AI: '\U000113C5',
+    TuluSymbol.MATRA_O: '\U000113C6',
+    TuluSymbol.MATRA_OO: '\U000113C7',
+    TuluSymbol.MATRA_AU: '\U000113C8',
     TuluSymbol.MATRA_TULU_AE: '\U000113C1\U000113CE',
     TuluSymbol.MATRA_TULU_AAE: '\U000113B8\U000113C1\U000113CE',
 
@@ -522,7 +612,7 @@ CODE_TO_TIGALARI: Dict[int, str] = {
     TuluSymbol.CONS_RR_DRAVIDIAN: '\U000113B4',
     TuluSymbol.CONS_L: '\U000113AD',
     TuluSymbol.CONS_L_RETRO: '\U000113B3',
-    TuluSymbol.CONS_ZH_DRAVIDIAN: '\U000113B4',
+    TuluSymbol.CONS_ZH_DRAVIDIAN: '\U000113B5',
     TuluSymbol.CONS_V: '\U000113AE',
     TuluSymbol.CONS_SH_PALATAL: '\U000113AF',
     TuluSymbol.CONS_SH_RETRO: '\U000113B0',
@@ -530,11 +620,15 @@ CODE_TO_TIGALARI: Dict[int, str] = {
     TuluSymbol.CONS_H: '\U000113B2',
 
     # Modifiers & KTSA Extensions
-    TuluSymbol.ANUSVARA: '\U000113B7',
-    TuluSymbol.VISARGA: '\U000113C9',
+    TuluSymbol.ANUSVARA: '\U000113CC',
+    TuluSymbol.VISARGA: '\U000113CD',
+    TuluSymbol.CANDRABINDU: '\U000113CA',
+    TuluSymbol.AVAGRAHA: '\U000113B7',
     TuluSymbol.VIRAMA: '\U000113CE',
     TuluSymbol.CONJOINER: '\U000113D0',
     TuluSymbol.TULU_HALF_U: '\U000113CB',  # KTSA U+113CB Tulu Half-U sign
+    TuluSymbol.ZWNJ: '\u200C',
+    TuluSymbol.ZWJ: '\u200D',
 
     # Space & Punctuation
     TuluSymbol.SPACE: ' ',
@@ -548,20 +642,30 @@ CODE_TO_TIGALARI: Dict[int, str] = {
     TuluSymbol.PUNCT_HYPHEN: '-',
     TuluSymbol.PUNCT_QUOTE_SINGLE: "'",
     TuluSymbol.PUNCT_QUOTE_DOUBLE: '"',
-    TuluSymbol.DIGIT_0: '\U000113F0', TuluSymbol.DIGIT_1: '\U000113F1', TuluSymbol.DIGIT_2: '\U000113F2',
-    TuluSymbol.DIGIT_3: '\U000113F3', TuluSymbol.DIGIT_4: '\U000113F4', TuluSymbol.DIGIT_5: '\U000113F5',
-    TuluSymbol.DIGIT_6: '\U000113F6', TuluSymbol.DIGIT_7: '\U000113F7', TuluSymbol.DIGIT_8: '\U000113F8',
-    TuluSymbol.DIGIT_9: '\U000113F9',
+    TuluSymbol.DANDA: '\U000113D4',
+    TuluSymbol.DOUBLE_DANDA: '\U000113D5',
+
+    # ASCII digits pass through as ASCII; native numerals render KTSA Tigalari digits
+    TuluSymbol.DIGIT_0: '0', TuluSymbol.DIGIT_1: '1', TuluSymbol.DIGIT_2: '2',
+    TuluSymbol.DIGIT_3: '3', TuluSymbol.DIGIT_4: '4', TuluSymbol.DIGIT_5: '5',
+    TuluSymbol.DIGIT_6: '6', TuluSymbol.DIGIT_7: '7', TuluSymbol.DIGIT_8: '8',
+    TuluSymbol.DIGIT_9: '9',
+    TuluSymbol.KANNADA_DIGIT_0: '\U000113F0', TuluSymbol.KANNADA_DIGIT_1: '\U000113F1',
+    TuluSymbol.KANNADA_DIGIT_2: '\U000113F2', TuluSymbol.KANNADA_DIGIT_3: '\U000113F3',
+    TuluSymbol.KANNADA_DIGIT_4: '\U000113F4', TuluSymbol.KANNADA_DIGIT_5: '\U000113F5',
+    TuluSymbol.KANNADA_DIGIT_6: '\U000113F6', TuluSymbol.KANNADA_DIGIT_7: '\U000113F7',
+    TuluSymbol.KANNADA_DIGIT_8: '\U000113F8', TuluSymbol.KANNADA_DIGIT_9: '\U000113F9',
     TuluSymbol.NUMBER_10: '\U000113FA',
     TuluSymbol.NUMBER_100: '\U000113FB',
 }
 
-# Canonical Roman representation for internal debugging / ASCII rendering
+# Canonical Roman representation for ASCII rendering
 CODE_TO_ROMAN: Dict[int, str] = {
     TuluSymbol.VOWEL_A: 'a', TuluSymbol.VOWEL_AA: 'aa',
     TuluSymbol.VOWEL_I: 'i', TuluSymbol.VOWEL_II: 'ee',
     TuluSymbol.VOWEL_U: 'u', TuluSymbol.VOWEL_UU: 'oo',
     TuluSymbol.VOWEL_VOCALIC_R: 'Ru', TuluSymbol.VOWEL_VOCALIC_RR: 'RU',
+    TuluSymbol.VOWEL_VOCALIC_L: 'li', TuluSymbol.VOWEL_VOCALIC_LL: 'lI',
     TuluSymbol.VOWEL_E: 'e', TuluSymbol.VOWEL_EE: 'E',
     TuluSymbol.VOWEL_AI: 'ai', TuluSymbol.VOWEL_O: 'o',
     TuluSymbol.VOWEL_OO: 'O', TuluSymbol.VOWEL_AU: 'au',
@@ -570,7 +674,9 @@ CODE_TO_ROMAN: Dict[int, str] = {
     TuluSymbol.MATRA_AA: 'aa', TuluSymbol.MATRA_I: 'i',
     TuluSymbol.MATRA_II: 'ee', TuluSymbol.MATRA_U: 'u',
     TuluSymbol.MATRA_UU: 'oo', TuluSymbol.MATRA_VOCALIC_R: 'Ru',
-    TuluSymbol.MATRA_VOCALIC_RR: 'RU', TuluSymbol.MATRA_E: 'e',
+    TuluSymbol.MATRA_VOCALIC_RR: 'RU',
+    TuluSymbol.MATRA_VOCALIC_L: 'li', TuluSymbol.MATRA_VOCALIC_LL: 'lI',
+    TuluSymbol.MATRA_E: 'e',
     TuluSymbol.MATRA_EE: 'E', TuluSymbol.MATRA_AI: 'ai',
     TuluSymbol.MATRA_O: 'o', TuluSymbol.MATRA_OO: 'O',
     TuluSymbol.MATRA_AU: 'au', TuluSymbol.MATRA_TULU_AE: 'ae',
@@ -579,7 +685,7 @@ CODE_TO_ROMAN: Dict[int, str] = {
     TuluSymbol.CONS_K: 'k', TuluSymbol.CONS_KH: 'kh',
     TuluSymbol.CONS_G: 'g', TuluSymbol.CONS_GH: 'gh',
     TuluSymbol.CONS_NG: 'ng', TuluSymbol.CONS_CH: 'ch',
-    TuluSymbol.CONS_CHH: 'Ch', TuluSymbol.CONS_J: 'j',
+    TuluSymbol.CONS_CHH: 'chh', TuluSymbol.CONS_J: 'j',
     TuluSymbol.CONS_JH: 'jh', TuluSymbol.CONS_NY: 'nj',
     TuluSymbol.CONS_T_RETRO: 'T', TuluSymbol.CONS_TH_RETRO: 'Th',
     TuluSymbol.CONS_D_RETRO: 'D', TuluSymbol.CONS_DH_RETRO: 'Dh',
@@ -596,7 +702,9 @@ CODE_TO_ROMAN: Dict[int, str] = {
     TuluSymbol.CONS_S: 's', TuluSymbol.CONS_H: 'h',
 
     TuluSymbol.ANUSVARA: 'M', TuluSymbol.VISARGA: 'H',
+    TuluSymbol.CANDRABINDU: 'M', TuluSymbol.AVAGRAHA: "'",
     TuluSymbol.VIRAMA: '', TuluSymbol.CONJOINER: '',
+    TuluSymbol.ZWNJ: '', TuluSymbol.ZWJ: '',
     TuluSymbol.TULU_HALF_U: 'u*',
     TuluSymbol.SPACE: ' ', TuluSymbol.NEWLINE: '\n',
     TuluSymbol.PUNCT_PERIOD: '.', TuluSymbol.PUNCT_COMMA: ',',
@@ -604,13 +712,39 @@ CODE_TO_ROMAN: Dict[int, str] = {
     TuluSymbol.PUNCT_COLON: ':', TuluSymbol.PUNCT_SEMICOLON: ';',
     TuluSymbol.PUNCT_HYPHEN: '-', TuluSymbol.PUNCT_QUOTE_SINGLE: "'",
     TuluSymbol.PUNCT_QUOTE_DOUBLE: '"',
+    TuluSymbol.DANDA: '.', TuluSymbol.DOUBLE_DANDA: '..',
     TuluSymbol.DIGIT_0: '0', TuluSymbol.DIGIT_1: '1', TuluSymbol.DIGIT_2: '2',
     TuluSymbol.DIGIT_3: '3', TuluSymbol.DIGIT_4: '4', TuluSymbol.DIGIT_5: '5',
     TuluSymbol.DIGIT_6: '6', TuluSymbol.DIGIT_7: '7', TuluSymbol.DIGIT_8: '8',
     TuluSymbol.DIGIT_9: '9',
+    TuluSymbol.KANNADA_DIGIT_0: '0', TuluSymbol.KANNADA_DIGIT_1: '1',
+    TuluSymbol.KANNADA_DIGIT_2: '2', TuluSymbol.KANNADA_DIGIT_3: '3',
+    TuluSymbol.KANNADA_DIGIT_4: '4', TuluSymbol.KANNADA_DIGIT_5: '5',
+    TuluSymbol.KANNADA_DIGIT_6: '6', TuluSymbol.KANNADA_DIGIT_7: '7',
+    TuluSymbol.KANNADA_DIGIT_8: '8', TuluSymbol.KANNADA_DIGIT_9: '9',
     TuluSymbol.NUMBER_10: '10',
     TuluSymbol.NUMBER_100: '100',
 }
+
+# Symbol codes that override a preceding consonant's inherent 'a'
+_VOWEL_SUPPRESSORS = frozenset({
+    *(range(30, 47)),
+    TuluSymbol.VIRAMA,
+    TuluSymbol.CONJOINER,
+    TuluSymbol.TULU_HALF_U,
+})
+
+
+def _canonicalize_kannada(text: str) -> str:
+    """Normalizes Kannada text and collapses split two-piece vowel matras."""
+    text = unicodedata.normalize("NFC", text)
+    return (
+        text.replace('\u0CC6\u0CD5', 'ೇ')
+            .replace('\u0CC6\u0CD6', 'ೈ')
+            .replace('\u0CCA\u0CD5', 'ೋ')
+            .replace('\u0CC6\u0CC2', 'ೊ')
+            .replace('\u0CC6\u0CCC', 'ೌ')
+    )
 
 
 class TuluPhoneticCodec:
@@ -628,7 +762,6 @@ class TuluPhoneticCodec:
         if not text:
             return []
 
-        # Detect input type: Tigalari, Kannada, or Roman
         has_tigalari = any(0x11380 <= ord(c) <= 0x113FF for c in text)
         has_kannada = any(0x0C80 <= ord(c) <= 0x0CFF for c in text)
 
@@ -641,47 +774,45 @@ class TuluPhoneticCodec:
 
     @classmethod
     def _encode_kannada(cls, text: str) -> List[int]:
-        codes = []
+        text = _canonicalize_kannada(text)
+        codes: List[int] = []
         i = 0
         n = len(text)
         while i < n:
-            # Check 2-char combinations (Tulu open-e diacritics: ೆ್ or ಎ್)
-            if i + 1 < n:
-                two_char = text[i:i+2]
-                if two_char in KANNADA_TO_CODE:
-                    codes.append(KANNADA_TO_CODE[two_char])
-                    i += 2
-                    continue
+            if i + 2 < n and text[i:i + 3] in KANNADA_TO_CODE:
+                codes.append(KANNADA_TO_CODE[text[i:i + 3]])
+                i += 3
+                continue
+            if i + 1 < n and text[i:i + 2] in KANNADA_TO_CODE:
+                codes.append(KANNADA_TO_CODE[text[i:i + 2]])
+                i += 2
+                continue
 
             ch = text[i]
-            if ch in KANNADA_TO_CODE:
-                codes.append(KANNADA_TO_CODE[ch])
-            elif ch == ' ':
-                codes.append(TuluSymbol.SPACE)
-            elif ch == '\n':
-                codes.append(TuluSymbol.NEWLINE)
-            elif ch.isascii() and ch in KANNADA_TO_CODE:
-                codes.append(KANNADA_TO_CODE[ch])
-            else:
-                codes.append(TuluSymbol.UNK)
+            codes.append(KANNADA_TO_CODE.get(ch, TuluSymbol.UNK))
             i += 1
         return codes
 
     @classmethod
     def _encode_tigalari(cls, text: str) -> List[int]:
-        codes = []
+        codes: List[int] = []
         i = 0
         n = len(text)
         while i < n:
+            if i + 2 < n and text[i:i + 3] in TIGALARI_TO_CODE:
+                codes.append(TIGALARI_TO_CODE[text[i:i + 3]])
+                i += 3
+                continue
+            if i + 1 < n and text[i:i + 2] in TIGALARI_TO_CODE:
+                codes.append(TIGALARI_TO_CODE[text[i:i + 2]])
+                i += 2
+                continue
+
             ch = text[i]
             if ch in TIGALARI_TO_CODE:
                 codes.append(TIGALARI_TO_CODE[ch])
             elif ch in KANNADA_TO_CODE:
                 codes.append(KANNADA_TO_CODE[ch])
-            elif ch == ' ':
-                codes.append(TuluSymbol.SPACE)
-            elif ch == '\n':
-                codes.append(TuluSymbol.NEWLINE)
             else:
                 codes.append(TuluSymbol.UNK)
             i += 1
@@ -689,58 +820,49 @@ class TuluPhoneticCodec:
 
     @classmethod
     def _encode_roman(cls, text: str) -> List[int]:
-        """
-        Encodes Roman phonetic ASCII (e.g. 'yaan illag barpe' or 'kODae') into custom IDs.
-        """
-        from kannada_tigalari_converter.lexicon.romanization_scheme import from_canonical_roman
-        # Convert Roman to Kannada orthography first, then to discrete codes
-        kn = from_canonical_roman(text, to_script="kannada")
+        """Encodes Roman phonetic ASCII (Baraha/ITRANS/canonical) into discrete IDs."""
+        from .tulu_phonetic import latin_to_kannada
+        kn = latin_to_kannada(text)
         return cls._encode_kannada(kn)
 
     @classmethod
-    def decode(cls, codes: Union[List[int], bytes, np.ndarray], target_format: str = "kannada") -> str:
+    def decode(cls, codes: Union[Sequence[int], bytes, object], target_format: str = "kannada") -> str:
         """
         Decodes a sequence of custom discrete IDs into human-readable target script.
-        :param codes: List of integer IDs, bytes, or numpy array.
+        :param codes: List of integer IDs, bytes, or array-like object with `.tolist()`.
         :param target_format: 'kannada' (default), 'tigalari', 'roman', or 'ascii'.
         :return: Formatted text string.
         """
         if isinstance(codes, bytes):
-            codes = list(codes)
-        elif isinstance(codes, np.ndarray):
-            codes = codes.tolist()
-
-        target_format = target_format.lower().strip()
-
-        if target_format in ("tigalari", "tulu", "tulu_tigalari"):
-            return cls._decode_to_tigalari(codes)
-        elif target_format in ("roman", "latin", "ascii"):
-            return cls._decode_to_roman(codes)
+            code_list = list(codes)
+        elif hasattr(codes, "tolist"):
+            code_list = [int(c) for c in codes.tolist()]
         else:
-            return cls._decode_to_kannada(codes)
+            code_list = list(codes)
+
+        fmt = target_format.lower().strip()
+        if fmt in ("tigalari", "tulu", "tulu_tigalari"):
+            return cls._decode_to_tigalari(code_list)
+        elif fmt in ("roman", "latin", "ascii"):
+            return cls._decode_to_roman(code_list)
+        return cls._decode_to_kannada(code_list)
 
     @classmethod
     def _decode_to_kannada(cls, codes: List[int]) -> str:
-        out = []
-        for code in codes:
-            if code in CODE_TO_KANNADA:
-                out.append(CODE_TO_KANNADA[code])
-        return "".join(out)
+        return "".join(CODE_TO_KANNADA[c] for c in codes if c in CODE_TO_KANNADA)
 
     @classmethod
     def _decode_to_tigalari(cls, codes: List[int]) -> str:
-        out = []
+        out: List[str] = []
         i = 0
         n = len(codes)
         while i < n:
             c = codes[i]
-            # Handle virama + consonant conjunct stacking for Tigalari (use U+113D0 conjoiner if following consonant)
-            if c == TuluSymbol.VIRAMA and i + 1 < n:
-                next_c = codes[i+1]
-                if 50 <= next_c <= 85:  # Following consonant
-                    out.append(CODE_TO_TIGALARI[TuluSymbol.CONJOINER])
-                    i += 1
-                    continue
+            # Stack consonant conjuncts using Tigalari CONJOINER (U+113D0) before consonants
+            if c == TuluSymbol.VIRAMA and i + 1 < n and 50 <= codes[i + 1] <= 85:
+                out.append(CODE_TO_TIGALARI[TuluSymbol.CONJOINER])
+                i += 1
+                continue
 
             if c in CODE_TO_TIGALARI:
                 out.append(CODE_TO_TIGALARI[c])
@@ -751,16 +873,22 @@ class TuluPhoneticCodec:
 
     @classmethod
     def _decode_to_roman(cls, codes: List[int]) -> str:
-        out = []
-        for code in codes:
-            if code in CODE_TO_ROMAN:
-                out.append(CODE_TO_ROMAN[code])
+        out: List[str] = []
+        n = len(codes)
+        for i, c in enumerate(codes):
+            token = CODE_TO_ROMAN.get(c, "")
+            out.append(token)
+            # Emit inherent 'a' after a bare consonant unless overridden by a following vowel/virama sign
+            if 50 <= c <= 85:
+                next_code = codes[i + 1] if i + 1 < n else None
+                if next_code not in _VOWEL_SUPPRESSORS:
+                    out.append("a")
         return "".join(out)
 
     @classmethod
     def to_bytes(cls, codes: List[int]) -> bytes:
         """Serializes custom IDs to a compact binary byte array (1 byte per symbol)."""
-        return bytes([c & 0xFF for c in codes])
+        return bytes(c & 0xFF for c in codes)
 
     @classmethod
     def from_bytes(cls, data: bytes) -> List[int]:
@@ -782,10 +910,10 @@ class TuluPhoneticCodec:
 
 # Convenience top-level functions
 def encode_to_custom_code(text: str) -> List[int]:
-    """Encodes any text into our custom atomic discrete integer IDs."""
+    """Encodes any text into custom atomic discrete integer IDs."""
     return TuluPhoneticCodec.encode(text)
 
 
-def decode_from_custom_code(codes: Union[List[int], bytes, np.ndarray], target_format: str = "kannada") -> str:
+def decode_from_custom_code(codes: Union[Sequence[int], bytes, object], target_format: str = "kannada") -> str:
     """Decodes custom discrete integer IDs into human-readable target format."""
     return TuluPhoneticCodec.decode(codes, target_format=target_format)
