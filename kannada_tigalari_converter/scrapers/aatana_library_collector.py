@@ -400,3 +400,76 @@ def process_book_to_corpus(
             json.dump(result_data, f, indent=2, ensure_ascii=False)
 
     return result_data
+
+
+def extract_all_local_books_to_csv(
+    downloads_dir: Optional[str] = None,
+    subsets_dir: Optional[str] = None,
+    dpi: int = 180,
+) -> Dict[str, Any]:
+    """
+    Runs full-book Kannada digital/Tesseract OCR across every PDF stored in `downloads/`
+    and writes per-book CSVs plus a consolidated `aatana_ocr_merged.csv` in `datasets/subsets/`.
+    """
+    import csv
+    from ..core.paths import DOWNLOADS_DIR as DEFAULT_DL, SUBSETS_DIR as DEFAULT_SUBSETS
+
+    dl_dir = downloads_dir or DEFAULT_DL
+    out_dir = subsets_dir or DEFAULT_SUBSETS
+    os.makedirs(out_dir, exist_ok=True)
+
+    pdf_files = sorted(
+        f for f in os.listdir(dl_dir)
+        if f.lower().endswith(".pdf") and os.path.isfile(os.path.join(dl_dir, f))
+    ) if os.path.isdir(dl_dir) else []
+
+    merged_rows: List[Dict[str, Any]] = []
+    per_book: Dict[str, int] = {}
+    seen = set()
+
+    for pdf_name in pdf_files:
+        pdf_path = os.path.join(dl_dir, pdf_name)
+        res = process_book_to_corpus(pdf_path, page_numbers=None, dpi=dpi, lang="kan")
+        book_slug = re.sub(r"[^a-z0-9]+", "_", os.path.splitext(pdf_name)[0].lower()).strip("_")
+        # Map known canonical filenames cleanly
+        if "sodara" in book_slug:
+            csv_name = "aatana_ocr_sodara_habba.csv"
+            book_label = "Sodara Habba (K.L. Kundanthaya)"
+        elif "abbakka" in book_slug:
+            csv_name = "aatana_ocr_ullal_abbakka.csv"
+            book_label = "Ullal Rani Abbakka (Kannada/Tulu)"
+        else:
+            csv_name = f"aatana_ocr_{book_slug}.csv"
+            book_label = pdf_name
+
+        book_csv = os.path.join(out_dir, csv_name)
+        fieldnames = ["id", "source_book", "kannada", "tigalari", "phonetic", "word_count", "char_count"]
+        with open(book_csv, "w", encoding="utf-8", newline="") as f:
+            writer = csv.DictWriter(f, fieldnames=fieldnames)
+            writer.writeheader()
+            for idx, entry in enumerate(res["sentences"], 1):
+                row = {
+                    "id": idx,
+                    "source_book": book_label,
+                    "kannada": entry["kannada"],
+                    "tigalari": entry["tigalari"],
+                    "phonetic": entry["phonetic"],
+                    "word_count": entry["word_count"],
+                    "char_count": entry["char_count"],
+                }
+                writer.writerow(row)
+                if entry["kannada"] not in seen:
+                    seen.add(entry["kannada"])
+                    merged_rows.append(dict(row, id=len(merged_rows) + 1))
+
+        per_book[csv_name] = len(res["sentences"])
+
+    if merged_rows:
+        merged_csv = os.path.join(out_dir, "aatana_ocr_merged.csv")
+        fieldnames = ["id", "source_book", "kannada", "tigalari", "phonetic", "word_count", "char_count"]
+        with open(merged_csv, "w", encoding="utf-8", newline="") as f:
+            writer = csv.DictWriter(f, fieldnames=fieldnames)
+            writer.writeheader()
+            writer.writerows(merged_rows)
+
+    return {"books": per_book, "total_unique_sentences": len(merged_rows)}

@@ -1,0 +1,11 @@
+{
+  "epochs": 40,
+  "num_pairs": 1023,
+  "train_pairs": 920,
+  "val_pairs": 103,
+  "final_train_loss": 0.0106,
+  "best_val_loss": 1.5366,
+  "device": "mps",
+  "duration_sec": 48.36,
+  "checkpoint": "models/kn_en_seq2seq/kn_en_seq2seq.pt"
+}

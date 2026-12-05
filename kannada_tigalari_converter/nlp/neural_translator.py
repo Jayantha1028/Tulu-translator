@@ -74,6 +74,13 @@ class NeuralTuluTranslator:
         self.preferred_engine = preferred_engine
         self.slm_model = slm_model or self.DEFAULT_SLM_MODEL
         self.rule_translator = FullSentenceTranslator()
+        self._nmt_inference = None
+
+    def _get_local_nmt(self):
+        if self._nmt_inference is None:
+            from .tulu_nmt_pipeline import TuluNMTInference
+            self._nmt_inference = TuluNMTInference()
+        return self._nmt_inference
 
     def check_slm_availability(self) -> Dict[str, Any]:
         """Check if local SLM engine (e.g. Ollama or local LLM server) is active."""
@@ -132,7 +139,7 @@ class NeuralTuluTranslator:
                 tokens=res.tokens,
             )
 
-        # In hybrid or neural mode, try contacting local SLM if available
+        # Tier 1: Local Ollama SLM server
         slm_status = self.check_slm_availability()
         if slm_status["available"] and slm_status["target_installed"]:
             slm_out = self._query_local_slm(text, source_lang)
@@ -156,8 +163,33 @@ class NeuralTuluTranslator:
                     tokens=[],
                 )
 
-        # Graceful fallback to rule-based engine
+        # Evaluate deterministic grammar translation first so hybrid can choose highest confidence
         res = self.rule_translator.translate(text, source_lang=source_lang)
+
+        # Tier 2: Local offline PyTorch Attention NMT (models/tulu_nmt/tulu_nmt.pt)
+        nmt = self._get_local_nmt()
+        inferred_lang = res.source_lang or source_lang or "tulu"
+        use_nmt = (engine == "neural_slm") or (engine == "hybrid" and res.confidence < 0.7)
+        if use_nmt and nmt.is_available():
+            nmt_out = nmt.translate(text, source_lang=inferred_lang)
+            if nmt_out and nmt_out.get("translated_text"):
+                dur = (time.time() - t0) * 1000
+                return NeuralTranslationResult(
+                    source_text=text,
+                    source_lang=inferred_lang,
+                    translated_text=nmt_out["translated_text"],
+                    tulu_kannada=nmt_out["tulu_kannada"],
+                    tulu_tigalari=nmt_out["tulu_tigalari"],
+                    tulu_latin=nmt_out["tulu_latin"],
+                    engine_used="neural_slm",
+                    model_name="tulu_nmt_seq2seq",
+                    latency_ms=dur,
+                    confidence=float(nmt_out.get("confidence", 0.78)),
+                    grammar_notes=["Translated via local Attention Seq2Seq NMT model (models/tulu_nmt)."],
+                    tokens=res.tokens,
+                )
+
+        # Tier 3: Deterministic grammar FSM fallback
         dur = (time.time() - t0) * 1000
         notes = list(res.grammar_notes)
         if engine == "neural_slm":

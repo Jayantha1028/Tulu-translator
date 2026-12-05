@@ -249,6 +249,13 @@ class TestPhoneticCTCModel(unittest.TestCase):
             self.assertIsInstance(seq, list)
             self.assertTrue(all(0 < c < 256 for c in seq))
 
+        beam_seqs, beam_confs = model.decode_beam_search(dummy_mel, beam_width=4, top_k=6)
+        self.assertEqual(len(beam_seqs), 2)
+        self.assertEqual(len(beam_confs), 2)
+        for conf in beam_confs:
+            self.assertGreaterEqual(conf, 0.0)
+            self.assertLessEqual(conf, 1.0)
+
         # Check saved checkpoint inference if present locally
         model_ckpt = os.path.join(BASE_DIR, "models", "tulu_phonetic_ctc", "tulu_phonetic_asr.pt")
         if os.path.isfile(model_ckpt):
@@ -260,6 +267,12 @@ class TestPhoneticCTCModel(unittest.TestCase):
                 self.assertIn("kannada", out)
                 self.assertIn("tigalari", out)
                 self.assertIn("romanized", out)
+                self.assertIn("confidence", out)
+
+                rec = TuluSpeechRecognizer(device="cpu", asr_backend="phonetic")
+                res = rec.transcribe(sample_wav)
+                self.assertIsInstance(res, TuluASRResult)
+                self.assertGreater(res.latency_ms, 0.0)
 
 
 if __name__ == "__main__":

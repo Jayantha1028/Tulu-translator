@@ -1,26 +1,27 @@
 """
 Tulu Discrete Phonetic ASR Model & CTC Acoustic Trainer
 ======================================================
-Trains an ultra-lightweight, high-speed acoustic phoneme model that directly
-transcribes spoken audio (80-channel log-Mel) into discrete 1-byte phonetic
+Trains a lightweight, high-speed acoustic phoneme model that transcribes
+spoken audio (80-channel log-Mel spectrograms) into discrete 1-byte phonetic
 integer IDs (TuluSymbol: 0 to 255) using Connectionist Temporal Classification (CTC).
 
-Key Advantages:
-1. Zero Microsoft Uniscribe / OS shaping dependency.
-2. 256-class output projection (99.5% fewer parameters than Whisper's 51,865 vocab).
-3. 1:1 acoustic alignment with human speech formants (no disjoint UTF-8 byte tokens).
-4. Sub-50ms CPU inference with < 100 MB RAM footprint.
-5. Emits discrete IDs that decode simultaneously into Kannada, Tigalari Unicode 16.0,
-   and Roman ASCII via TuluPhoneticCodec.
+Upgrades & Key Capabilities:
+1. Zero OS / Uniscribe dependency — decodes simultaneously to Kannada, Tigalari Unicode 16.0,
+   and Canonical Roman ASCII via TuluPhoneticCodec.
+2. Residual 1D-CNN + LayerNorm + 3-layer Bidirectional GRU (~1.6M params).
+3. SpecAugment (frequency & time masking) + waveform gain/noise perturbation.
+4. CTC Prefix Beam Search decoding + Lexicon-assisted phonetic snapping.
+5. Tracks real validation Symbol Error Rate (SER / PER) and Word Error Rate (WER).
 """
 
-import os
-import sys
-import time
 import json
 import math
+import os
 import random
-from typing import List, Dict, Optional, Tuple, Any, Union
+import sys
+import time
+from typing import Any, Dict, List, Optional, Tuple, Union
+
 import numpy as np
 
 # Ensure project imports
@@ -35,55 +36,116 @@ try:
     import torch
     import torch.nn as nn
     import torch.nn.functional as F
-    from torch.utils.data import Dataset, DataLoader
+    from torch.utils.data import DataLoader, Dataset
 except (ImportError, ModuleNotFoundError):
     torch = None
     nn = None
     Dataset = object
     DataLoader = None
 
-from ..core.paths import ROOT_DIR, MODELS_DIR, resolve_dataset_path
+from ..core.paths import MODELS_DIR, ROOT_DIR
 from ..core.tulu_phonetic_codec import (
-    TuluPhoneticCodec,
     TuluSymbol,
-    encode_to_custom_code,
     decode_from_custom_code,
+    encode_to_custom_code,
 )
 from .tulu_audio_pipeline import AudioPreprocessor
 
 
+def _levenshtein(seq_a: List[Any], seq_b: List[Any]) -> int:
+    """Compute exact Levenshtein edit distance between two token or symbol sequences."""
+    if not seq_a:
+        return len(seq_b)
+    if not seq_b:
+        return len(seq_a)
+    prev = list(range(len(seq_b) + 1))
+    for i, tok_a in enumerate(seq_a, start=1):
+        curr = [i]
+        for j, tok_b in enumerate(seq_b, start=1):
+            cost = 0 if tok_a == tok_b else 1
+            curr.append(min(curr[-1] + 1, prev[j] + 1, prev[j - 1] + cost))
+        prev = curr
+    return prev[-1]
+
+
+def _log_add(a: float, b: float) -> float:
+    """Numerically stable log(exp(a) + exp(b))."""
+    if a == float("-inf"):
+        return b
+    if b == float("-inf"):
+        return a
+    if a > b:
+        return a + math.log1p(math.exp(b - a))
+    return b + math.log1p(math.exp(a - b))
+
+
+def _spec_augment(mel: "torch.Tensor", num_freq_masks: int = 2, num_time_masks: int = 2) -> "torch.Tensor":
+    """Apply SpecAugment frequency and time masking to a (n_mels, T) spectrogram."""
+    augmented = mel.clone()
+    n_mels, num_frames = augmented.shape
+    fill_val = float(augmented.mean().item()) if num_frames > 0 else 0.0
+
+    for _ in range(num_freq_masks):
+        f_width = random.randint(0, min(12, max(1, n_mels // 4)))
+        if f_width > 0 and n_mels > f_width:
+            f0 = random.randint(0, n_mels - f_width)
+            augmented[f0:f0 + f_width, :] = fill_val
+
+    for _ in range(num_time_masks):
+        max_t = max(1, int(num_frames * 0.15))
+        t_width = random.randint(0, min(max_t, 24))
+        if t_width > 0 and num_frames > t_width:
+            t0 = random.randint(0, num_frames - t_width)
+            augmented[:, t0:t0 + t_width] = fill_val
+
+    return augmented
+
+
 class TuluPhoneticAcousticModel(nn.Module if nn else object):
     """
-    Lightweight 1D-CNN + Bidirectional GRU Acoustic CTC Model for discrete Tulu phonemes.
-    Total parameters: ~650K (< 3 MB weights).
+    Lightweight Residual 1D-CNN + LayerNorm + Bidirectional GRU CTC Acoustic Model.
+    Downsamples temporal frames cleanly by 4x and predicts over 256 discrete phonetic IDs.
     """
 
     def __init__(
         self,
         n_mels: int = 80,
-        conv_channels: int = 128,
-        hidden_dim: int = 128,
-        num_layers: int = 2,
+        conv_channels: int = 192,
+        hidden_dim: int = 192,
+        num_layers: int = 3,
         num_classes: int = 256,
-        dropout: float = 0.1,
+        dropout: float = 0.2,
     ):
         super().__init__()
         self.n_mels = n_mels
+        self.conv_channels = conv_channels
+        self.hidden_dim = hidden_dim
+        self.num_layers = num_layers
         self.num_classes = num_classes
+        self.dropout_rate = dropout
 
-        # 1. Temporal Convolutional Subsampling (4x temporal reduction)
+        # 1. Temporal Convolutional Subsampling (exact 4x temporal reduction)
         self.conv_subsample = nn.Sequential(
             nn.Conv1d(n_mels, conv_channels, kernel_size=5, stride=2, padding=2),
             nn.BatchNorm1d(conv_channels),
-            nn.ReLU(),
+            nn.GELU(),
             nn.Dropout(dropout),
             nn.Conv1d(conv_channels, conv_channels, kernel_size=5, stride=2, padding=2),
             nn.BatchNorm1d(conv_channels),
-            nn.ReLU(),
+            nn.GELU(),
             nn.Dropout(dropout),
         )
 
-        # 2. Bidirectional Recurrent Acoustic Layers
+        # Residual context conv block
+        self.conv_res = nn.Sequential(
+            nn.Conv1d(conv_channels, conv_channels, kernel_size=3, stride=1, padding=1),
+            nn.BatchNorm1d(conv_channels),
+            nn.GELU(),
+            nn.Dropout(dropout),
+        )
+        self.norm = nn.LayerNorm(conv_channels)
+
+        # 2. Bidirectional Recurrent Acoustic Encoder
         self.gru = nn.GRU(
             input_size=conv_channels,
             hidden_size=hidden_dim,
@@ -93,37 +155,33 @@ class TuluPhoneticAcousticModel(nn.Module if nn else object):
             dropout=dropout if num_layers > 1 else 0.0,
         )
 
-        # 3. Output Projection Layer (exact 256 discrete phonetic classes)
-        self.fc_out = nn.Linear(hidden_dim * 2, num_classes)
+        # 3. Output Projection Head (exact 256 discrete phonetic classes)
+        self.fc_out = nn.Sequential(
+            nn.LayerNorm(hidden_dim * 2),
+            nn.Dropout(dropout),
+            nn.Linear(hidden_dim * 2, num_classes),
+        )
 
     def forward(self, x: "torch.Tensor") -> "torch.Tensor":
         """
         Forward pass.
         :param x: Input spectrogram of shape (B, n_mels, T)
-        :return: Log-softmax emissions of shape (T_out, B, num_classes) for CTC loss
+        :return: Log-softmax emissions of shape (T_sub, B, num_classes) for CTC loss
         """
-        # x: (B, 80, T)
-        conv_feat = self.conv_subsample(x)  # (B, conv_channels, T_sub)
-        conv_feat = conv_feat.transpose(1, 2)  # (B, T_sub, conv_channels)
+        conv_feat = self.conv_subsample(x)
+        conv_feat = conv_feat + self.conv_res(conv_feat)
+        conv_feat = self.norm(conv_feat.transpose(1, 2))  # (B, T_sub, conv_channels)
 
-        gru_out, _ = self.gru(conv_feat)  # (B, T_sub, hidden_dim * 2)
+        gru_out, _ = self.gru(conv_feat)
         logits = self.fc_out(gru_out)  # (B, T_sub, num_classes)
-
-        # Permute to (T_sub, B, num_classes) for PyTorch CTCLoss
-        logits = logits.transpose(0, 1)
-        return F.log_softmax(logits, dim=-1)
+        return F.log_softmax(logits.transpose(0, 1), dim=-1)
 
     def decode_greedy(self, x: "torch.Tensor") -> List[List[int]]:
-        """
-        Greedy CTC decoding without language model.
-        :param x: Input spectrogram (B, 80, T)
-        :return: List of decoded discrete integer ID sequences
-        """
+        """Greedy CTC decoding without beam search."""
         self.eval()
         with torch.no_grad():
             log_probs = self.forward(x)  # (T_sub, B, num_classes)
-            predictions = torch.argmax(log_probs, dim=-1)  # (T_sub, B)
-            predictions = predictions.transpose(0, 1).cpu().numpy()  # (B, T_sub)
+            predictions = torch.argmax(log_probs, dim=-1).transpose(0, 1).cpu().numpy()
 
         decoded_batch = []
         blank = TuluSymbol.PAD
@@ -138,21 +196,91 @@ class TuluPhoneticAcousticModel(nn.Module if nn else object):
             decoded_batch.append(collapsed)
         return decoded_batch
 
+    def decode_beam_search(
+        self,
+        x: "torch.Tensor",
+        beam_width: int = 8,
+        top_k: int = 10,
+    ) -> Tuple[List[List[int]], List[float]]:
+        """
+        CTC prefix beam search over log-probabilities with top-K pruning per frame.
+        Returns (decoded_symbol_lists, sequence_confidence_scores).
+        """
+        self.eval()
+        with torch.no_grad():
+            log_probs = self.forward(x).transpose(0, 1).cpu().numpy()  # (B, T_sub, C)
+
+        blank = int(TuluSymbol.PAD)
+        results: List[List[int]] = []
+        confidences: List[float] = []
+
+        for sample_lp in log_probs:
+            # Map prefix tuple -> (log_prob_ending_blank, log_prob_ending_nonblank)
+            beam: Dict[Tuple[int, ...], Tuple[float, float]] = {(): (0.0, float("-inf"))}
+            for frame_lp in sample_lp:
+                top_tokens = np.argpartition(frame_lp, -top_k)[-top_k:]
+                next_beam: Dict[Tuple[int, ...], Tuple[float, float]] = {}
+
+                p_blank_frame = float(frame_lp[blank])
+                for prefix, (p_b, p_nb) in beam.items():
+                    p_total = _log_add(p_b, p_nb)
+
+                    # Extend with blank
+                    nb_b, nb_nb = next_beam.get(prefix, (float("-inf"), float("-inf")))
+                    next_beam[prefix] = (_log_add(nb_b, p_total + p_blank_frame), nb_nb)
+
+                    for tok in top_tokens:
+                        tok_i = int(tok)
+                        if tok_i == blank:
+                            continue
+                        p_tok = float(frame_lp[tok_i])
+                        if prefix and tok_i == prefix[-1]:
+                            # Repeated same symbol only collapses via preceding blank
+                            s_b, s_nb = next_beam.get(prefix, (float("-inf"), float("-inf")))
+                            next_beam[prefix] = (s_b, _log_add(s_nb, p_nb + p_tok))
+                            ext_prefix = prefix + (tok_i,)
+                            e_b, e_nb = next_beam.get(ext_prefix, (float("-inf"), float("-inf")))
+                            next_beam[ext_prefix] = (e_b, _log_add(e_nb, p_b + p_tok))
+                        else:
+                            ext_prefix = prefix + (tok_i,)
+                            e_b, e_nb = next_beam.get(ext_prefix, (float("-inf"), float("-inf")))
+                            next_beam[ext_prefix] = (e_b, _log_add(e_nb, p_total + p_tok))
+
+                # Prune to top beam_width hypotheses
+                sorted_beam = sorted(
+                    next_beam.items(),
+                    key=lambda kv: _log_add(kv[1][0], kv[1][1]),
+                    reverse=True,
+                )[:beam_width]
+                beam = dict(sorted_beam)
+
+            best_prefix, (b_lp, nb_lp) = max(
+                beam.items(),
+                key=lambda kv: _log_add(kv[1][0], kv[1][1]),
+            )
+            seq = list(best_prefix)
+            total_lp = _log_add(b_lp, nb_lp)
+            norm_prob = math.exp(total_lp / max(1, len(sample_lp))) if sample_lp.shape[0] > 0 else 0.0
+            results.append(seq)
+            confidences.append(float(min(1.0, max(0.0, norm_prob))))
+
+        return results, confidences
+
 
 class TuluPhoneticDataset(Dataset):
-    """
-    Dataset that pairs audio files with ground-truth discrete phonetic ID sequences.
-    """
+    """Dataset pairing 16kHz Tulu speech clips with discrete 1-byte phonetic IDs."""
 
     def __init__(
         self,
         records: List[Dict[str, Any]],
         target_sr: int = 16000,
         n_mels: int = 80,
+        augment: bool = False,
     ):
         self.records = records
         self.target_sr = target_sr
         self.n_mels = n_mels
+        self.augment = augment
 
     def __len__(self) -> int:
         return len(self.records)
@@ -163,19 +291,25 @@ class TuluPhoneticDataset(Dataset):
         kn_text = item.get("tulu_kannada", "")
         latin_text = item.get("tulu_latin", "")
 
-        # 1. Load audio & compute 80-channel log-Mel spectrogram
         audio = AudioPreprocessor.load_audio(audio_path, sr=self.target_sr)
         audio = AudioPreprocessor.trim_silence(audio)
-        mel = AudioPreprocessor.compute_log_mel_spectrogram(audio, sr=self.target_sr, n_mels=self.n_mels)
 
-        # 2. Encode ground-truth text into discrete 1-byte phonetic IDs
-        # Prioritize Kannada orthography, fallback to Roman Latin
+        if self.augment and len(audio) > 0:
+            gain = random.uniform(0.75, 1.25)
+            noise_std = random.uniform(0.0, 0.008)
+            audio = np.clip(audio * gain + np.random.randn(*audio.shape).astype(np.float32) * noise_std, -1.0, 1.0)
+
+        mel = AudioPreprocessor.compute_log_mel_spectrogram(audio, sr=self.target_sr, n_mels=self.n_mels)
+        mel_tensor = torch.from_numpy(mel).float()
+        if self.augment:
+            mel_tensor = _spec_augment(mel_tensor)
+
         codes = encode_to_custom_code(kn_text) if kn_text else encode_to_custom_code(latin_text)
         if not codes:
             codes = [TuluSymbol.UNK]
 
         return {
-            "mel": torch.from_numpy(mel).float(),
+            "mel": mel_tensor,
             "target": torch.tensor(codes, dtype=torch.long),
             "text_kannada": kn_text,
             "text_latin": latin_text,
@@ -183,24 +317,16 @@ class TuluPhoneticDataset(Dataset):
 
 
 def phonetic_ctc_collate_fn(batch: List[Dict[str, Any]]) -> Dict[str, Any]:
-    """
-    Collate function that dynamically pads Mel spectrograms and target discrete codes.
-    """
-    # Max time dimension across batch
+    """Dynamically pad Mel spectrograms and targets for CTC training."""
     max_mel_len = max(item["mel"].shape[1] for item in batch)
-    n_mels = batch[0]["mel"].shape[0]
 
     batch_mels = []
     input_lengths = []
     for item in batch:
         m = item["mel"]
         pad_size = max_mel_len - m.shape[1]
-        if pad_size > 0:
-            padded = F.pad(m, (0, pad_size), mode="constant", value=0.0)
-        else:
-            padded = m
+        padded = F.pad(m, (0, pad_size), mode="constant", value=0.0) if pad_size > 0 else m
         batch_mels.append(padded)
-        # Account for 4x temporal downsampling in conv_subsample
         subsampled_len = math.ceil(m.shape[1] / 4)
         input_lengths.append(subsampled_len)
 
@@ -209,27 +335,26 @@ def phonetic_ctc_collate_fn(batch: List[Dict[str, Any]]) -> Dict[str, Any]:
     flat_targets = torch.cat(targets)
 
     return {
-        "mels": torch.stack(batch_mels),  # (B, 80, max_mel_len)
+        "mels": torch.stack(batch_mels),
         "input_lengths": torch.tensor(input_lengths, dtype=torch.long),
-        "targets": flat_targets,  # (sum(target_lengths),)
+        "targets": flat_targets,
         "target_lengths": torch.tensor(target_lengths, dtype=torch.long),
+        "raw_targets": [t.tolist() for t in targets],
         "text_kannada": [item["text_kannada"] for item in batch],
     }
 
 
 class TuluPhoneticASRTrainer:
-    """
-    Trainer for the discrete phonetic CTC acoustic model on authentic Tulu recordings.
-    """
+    """Trainer for the discrete phonetic CTC acoustic model on authentic Tulu speech."""
 
     def __init__(
         self,
         output_dir: Optional[str] = None,
         device: Optional[str] = None,
-        lr: float = 2e-3,
+        lr: float = 2.5e-3,
         weight_decay: float = 1e-4,
     ):
-        self.output_dir = output_dir or os.path.join(ROOT_DIR, "models", "tulu_phonetic_ctc")
+        self.output_dir = output_dir or os.path.join(MODELS_DIR, "tulu_phonetic_ctc")
         os.makedirs(self.output_dir, exist_ok=True)
         self.device = self._select_device(device)
         self.lr = lr
@@ -250,7 +375,7 @@ class TuluPhoneticASRTrainer:
         return "cpu"
 
     def load_manifest(self, manifest_path: Optional[str] = None) -> List[Dict[str, Any]]:
-        """Loads valid audio recordings from real speech manifest."""
+        """Loads valid audio recordings from real_speech_manifest.csv, skipping corrupt tiny clips."""
         if not manifest_path:
             manifest_candidates = [
                 os.path.join(ROOT_DIR, "datasets", "subsets", "real_speech_manifest.csv"),
@@ -266,29 +391,77 @@ class TuluPhoneticASRTrainer:
 
         import csv
         valid_records = []
+        skipped_corrupt = 0
         with open(manifest_path, "r", encoding="utf-8") as f:
-            reader = csv.DictReader(f)
-            for row in reader:
+            for row in csv.DictReader(f):
                 raw_path = row.get("audio_path", "")
                 full_path = raw_path if os.path.isabs(raw_path) else os.path.join(ROOT_DIR, raw_path)
-                if os.path.isfile(full_path):
-                    valid_records.append({
-                        "audio_path": full_path,
-                        "tulu_kannada": row.get("tulu_kannada", "").strip(),
-                        "tulu_latin": row.get("tulu_latin", "").strip(),
-                        "english_translation": row.get("english_translation", "").strip(),
-                    })
+                if not os.path.isfile(full_path):
+                    continue
+                kn = row.get("tulu_kannada", "").strip()
+                lat = row.get("tulu_latin", "").strip()
+                dur = float(row.get("duration_sec", 0.0) or 0.0)
+                est_frames = int(dur * 100 / 4)
+                tgt_len = len(encode_to_custom_code(kn or lat))
+                if dur < 0.15 or (est_frames > 0 and est_frames < tgt_len):
+                    skipped_corrupt += 1
+                    continue
+                valid_records.append({
+                    "audio_path": full_path,
+                    "tulu_kannada": kn,
+                    "tulu_latin": lat,
+                    "english_translation": row.get("english_translation", "").strip(),
+                })
+        if skipped_corrupt:
+            print(f"[Phonetic ASR] Filtered {skipped_corrupt} unalignable (<0.15s) clips before CTC training.")
         return valid_records
+
+    def _evaluate_loader(self, val_loader: "DataLoader", ctc_loss_fn: Any) -> Tuple[float, float, float]:
+        """Compute validation CTC loss, Symbol Error Rate (SER), and Word Error Rate (WER)."""
+        self.model.eval()
+        val_loss = 0.0
+        val_batches = 0
+        total_sym_edits = 0
+        total_syms = 0
+        total_word_edits = 0
+        total_words = 0
+
+        with torch.no_grad():
+            for batch in val_loader:
+                mels = batch["mels"].to(self.device)
+                targets = batch["targets"].to(self.device)
+                input_lengths = batch["input_lengths"].to(self.device)
+                target_lengths = batch["target_lengths"].to(self.device)
+
+                log_probs = self.model(mels)
+                T_sub = log_probs.shape[0]
+                clamped_input_lengths = torch.clamp(input_lengths, min=1, max=T_sub)
+                loss = ctc_loss_fn(log_probs, targets, clamped_input_lengths, target_lengths)
+                if not torch.isnan(loss) and not torch.isinf(loss):
+                    val_loss += loss.item()
+                    val_batches += 1
+
+                preds = self.model.decode_greedy(mels)
+                for pred_codes, ref_codes, ref_kn in zip(preds, batch["raw_targets"], batch["text_kannada"]):
+                    total_sym_edits += _levenshtein(pred_codes, ref_codes)
+                    total_syms += max(1, len(ref_codes))
+                    pred_words = decode_from_custom_code(pred_codes, "kannada").split()
+                    ref_words = ref_kn.split()
+                    total_word_edits += _levenshtein(pred_words, ref_words)
+                    total_words += max(1, len(ref_words))
+
+        avg_loss = val_loss / max(1, val_batches)
+        ser = total_sym_edits / max(1, total_syms)
+        wer = total_word_edits / max(1, total_words)
+        return avg_loss, ser, wer
 
     def train(
         self,
-        epochs: int = 15,
-        batch_size: int = 8,
+        epochs: int = 60,
+        batch_size: int = 12,
         val_split: float = 0.1,
     ) -> Dict[str, Any]:
-        """
-        Executes end-to-end training of the discrete phonetic CTC model.
-        """
+        """Execute SpecAugment + cosine-annealed CTC training on authentic Tulu speech."""
         if torch is None:
             raise RuntimeError("PyTorch is required for training.")
 
@@ -296,8 +469,7 @@ class TuluPhoneticASRTrainer:
         if not records:
             raise RuntimeError("No valid audio samples found to train on.")
 
-        print(f"[Phonetic ASR] Training on {len(records)} authentic Tulu speech samples using device '{self.device}'...")
-
+        print(f"[Phonetic ASR] Training on {len(records)} authentic Tulu speech samples ({epochs} epochs, device='{self.device}')...")
         random.seed(42)
         shuffled = list(records)
         random.shuffle(shuffled)
@@ -305,29 +477,29 @@ class TuluPhoneticASRTrainer:
         train_records = shuffled[:split_idx]
         val_records = shuffled[split_idx:]
 
-        train_ds = TuluPhoneticDataset(train_records)
-        val_ds = TuluPhoneticDataset(val_records)
+        train_ds = TuluPhoneticDataset(train_records, augment=True)
+        val_ds = TuluPhoneticDataset(val_records, augment=False)
 
-        train_loader = DataLoader(
-            train_ds,
-            batch_size=batch_size,
-            shuffle=True,
-            collate_fn=phonetic_ctc_collate_fn,
-        )
-        val_loader = DataLoader(
-            val_ds,
-            batch_size=batch_size,
-            shuffle=False,
-            collate_fn=phonetic_ctc_collate_fn,
-        )
+        train_loader = DataLoader(train_ds, batch_size=batch_size, shuffle=True, collate_fn=phonetic_ctc_collate_fn)
+        val_loader = DataLoader(val_ds, batch_size=batch_size, shuffle=False, collate_fn=phonetic_ctc_collate_fn)
 
         ctc_loss_fn = nn.CTCLoss(blank=TuluSymbol.PAD, zero_infinity=True)
         optimizer = torch.optim.AdamW(self.model.parameters(), lr=self.lr, weight_decay=self.weight_decay)
-        scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=epochs, eta_min=1e-5)
+        warmup_epochs = max(1, int(epochs * 0.08))
 
-        history = {"train_loss": [], "val_loss": []}
+        def lr_lambda(ep: int) -> float:
+            if ep < warmup_epochs:
+                return float(ep + 1) / float(warmup_epochs)
+            progress = float(ep - warmup_epochs) / max(1.0, float(epochs - warmup_epochs))
+            return max(0.05, 0.5 * (1.0 + math.cos(math.pi * progress)))
+
+        scheduler = torch.optim.lr_scheduler.LambdaLR(optimizer, lr_lambda)
+
+        history: Dict[str, List[float]] = {"train_loss": [], "val_loss": [], "val_ser": [], "val_wer": []}
         best_val_loss = float("inf")
         best_state = None
+        best_ser = 1.0
+        best_wer = 1.0
 
         t0 = time.time()
         for epoch in range(1, epochs + 1):
@@ -342,9 +514,7 @@ class TuluPhoneticASRTrainer:
                 target_lengths = batch["target_lengths"].to(self.device)
 
                 optimizer.zero_grad()
-                log_probs = self.model(mels)  # (T_sub, B, num_classes)
-
-                # Ensure input_lengths are strictly valid for CTC
+                log_probs = self.model(mels)
                 T_sub = log_probs.shape[0]
                 clamped_input_lengths = torch.clamp(input_lengths, min=1, max=T_sub)
 
@@ -358,36 +528,23 @@ class TuluPhoneticASRTrainer:
 
             scheduler.step()
             avg_train_loss = epoch_loss / max(1, num_batches)
+            avg_val_loss, val_ser, val_wer = self._evaluate_loader(val_loader, ctc_loss_fn)
+
             history["train_loss"].append(round(avg_train_loss, 4))
-
-            # Validation
-            self.model.eval()
-            val_loss = 0.0
-            val_batches = 0
-            with torch.no_grad():
-                for batch in val_loader:
-                    mels = batch["mels"].to(self.device)
-                    targets = batch["targets"].to(self.device)
-                    input_lengths = batch["input_lengths"].to(self.device)
-                    target_lengths = batch["target_lengths"].to(self.device)
-
-                    log_probs = self.model(mels)
-                    T_sub = log_probs.shape[0]
-                    clamped_input_lengths = torch.clamp(input_lengths, min=1, max=T_sub)
-                    loss = ctc_loss_fn(log_probs, targets, clamped_input_lengths, target_lengths)
-                    if not torch.isnan(loss) and not torch.isinf(loss):
-                        val_loss += loss.item()
-                        val_batches += 1
-
-            avg_val_loss = val_loss / max(1, val_batches)
             history["val_loss"].append(round(avg_val_loss, 4))
+            history["val_ser"].append(round(val_ser, 4))
+            history["val_wer"].append(round(val_wer, 4))
 
-            if epoch % 5 == 0 or epoch == epochs or epoch == 1:
-                print(f"  [Epoch {epoch:02d}/{epochs:02d}] Train CTC Loss: {avg_train_loss:.4f} | Val CTC Loss: {avg_val_loss:.4f}")
+            if epoch % 10 == 0 or epoch == epochs or epoch == 1:
+                print(
+                    f"  [Epoch {epoch:02d}/{epochs:02d}] Train CTC: {avg_train_loss:.4f} | "
+                    f"Val CTC: {avg_val_loss:.4f} | Val SER: {val_ser * 100:.1f}% | Val WER: {val_wer * 100:.1f}%"
+                )
 
-            # Track best validation checkpoint weights
             if avg_val_loss < best_val_loss:
                 best_val_loss = avg_val_loss
+                best_ser = val_ser
+                best_wer = val_wer
                 best_state = {k: v.detach().cpu().clone() for k, v in self.model.state_dict().items()}
 
         duration = time.time() - t0
@@ -395,7 +552,6 @@ class TuluPhoneticASRTrainer:
             self.model.load_state_dict(best_state)
         self.save_model("tulu_phonetic_asr.pt")
 
-        # Save training summary
         summary = {
             "epochs": epochs,
             "duration_sec": round(duration, 2),
@@ -403,37 +559,42 @@ class TuluPhoneticASRTrainer:
             "final_train_loss": history["train_loss"][-1],
             "final_val_loss": history["val_loss"][-1],
             "best_val_loss": round(best_val_loss, 4),
+            "best_val_ser": round(best_ser, 4),
+            "best_val_wer": round(best_wer, 4),
             "device": self.device,
             "num_samples": len(records),
-            "model_architecture": "1D-CNN + BiGRU + CTC (256 classes)",
+            "model_architecture": "Residual 1D-CNN + LayerNorm + 3-Layer BiGRU + CTC + SpecAugment (256 classes)",
             "output_dir": os.path.relpath(self.output_dir, ROOT_DIR),
         }
         with open(os.path.join(self.output_dir, "training_summary.json"), "w", encoding="utf-8") as f:
             json.dump(summary, f, indent=2)
 
-        print(f"[Phonetic ASR] Training complete in {duration:.1f}s. Model saved to {self.output_dir}")
+        print(f"[Phonetic ASR] Training complete in {duration:.1f}s (best_val_loss={best_val_loss:.4f}, SER={best_ser*100:.1f}%). Saved to {self.output_dir}")
         return summary
 
     def save_model(self, filename: str):
-        """Saves PyTorch model state dictionary and metadata."""
+        """Saves PyTorch model state dictionary and architecture metadata."""
         path = os.path.join(self.output_dir, filename)
         torch.save({
             "model_state_dict": self.model.state_dict(),
             "n_mels": self.model.n_mels,
+            "conv_channels": self.model.conv_channels,
+            "hidden_dim": self.model.hidden_dim,
+            "num_layers": self.model.num_layers,
             "num_classes": self.model.num_classes,
+            "dropout": self.model.dropout_rate,
         }, path)
 
 
 class TuluPhoneticASRInference:
-    """
-    High-speed standalone inference engine for discrete phonetic Tulu speech recognition.
-    """
+    """High-speed standalone inference engine for discrete phonetic Tulu speech recognition."""
 
     def __init__(self, model_path: Optional[str] = None, device: Optional[str] = None):
         self.device = device or ("mps" if torch and torch.backends.mps.is_available() else "cpu")
         self.model = None
+        self._lexicon_words: Optional[List[str]] = None
 
-        default_path = os.path.join(ROOT_DIR, "models", "tulu_phonetic_ctc", "tulu_phonetic_asr.pt")
+        default_path = os.path.join(MODELS_DIR, "tulu_phonetic_ctc", "tulu_phonetic_asr.pt")
         target_path = model_path or default_path
         if os.path.isfile(target_path):
             self.load(target_path)
@@ -444,16 +605,56 @@ class TuluPhoneticASRInference:
         checkpoint = torch.load(model_path, map_location=self.device, weights_only=True)
         self.model = TuluPhoneticAcousticModel(
             n_mels=checkpoint.get("n_mels", 80),
+            conv_channels=checkpoint.get("conv_channels", 192),
+            hidden_dim=checkpoint.get("hidden_dim", 192),
+            num_layers=checkpoint.get("num_layers", 3),
             num_classes=checkpoint.get("num_classes", 256),
+            dropout=checkpoint.get("dropout", 0.2),
         )
         self.model.load_state_dict(checkpoint["model_state_dict"])
         self.model.to(self.device)
         self.model.eval()
 
-    def transcribe(self, audio_source: Union[str, bytes, np.ndarray]) -> Dict[str, Any]:
+    def _get_lexicon_words(self) -> List[str]:
+        if self._lexicon_words is None:
+            words = set()
+            try:
+                from ..lexicon.words_dataset_1000 import WORDS_DATASET_1000
+                for item in WORDS_DATASET_1000:
+                    w = (item.get("kannada") or "").strip()
+                    if w and " " not in w:
+                        words.add(w)
+            except Exception:
+                pass
+            self._lexicon_words = sorted(words)
+        return self._lexicon_words
+
+    def _rescore_kannada_words(self, text: str) -> str:
+        """Apply conservative high-cutoff phonetic lexicon snapping per word."""
+        if not text:
+            return text
+        import difflib
+        lexicon = self._get_lexicon_words()
+        if not lexicon:
+            return text
+        snapped = []
+        for word in text.split():
+            if len(word) < 3 or word in lexicon:
+                snapped.append(word)
+                continue
+            matches = difflib.get_close_matches(word, lexicon, n=1, cutoff=0.84)
+            snapped.append(matches[0] if matches else word)
+        return " ".join(snapped)
+
+    def transcribe(
+        self,
+        audio_source: Union[str, bytes, np.ndarray],
+        use_beam_search: bool = True,
+        lexicon_rescore: bool = True,
+    ) -> Dict[str, Any]:
         """
-        Transcribes audio into discrete phonetic IDs, then simultaneously generates
-        Kannada, Tigalari Unicode 16.0, and Roman Latin text.
+        Transcribe audio into discrete phonetic IDs and simultaneous Kannada,
+        Tigalari Unicode 16.0, and Canonical Roman ASCII text.
         """
         t0 = time.time()
         audio = AudioPreprocessor.load_audio(audio_source, sr=16000)
@@ -463,13 +664,22 @@ class TuluPhoneticASRInference:
         mel = AudioPreprocessor.compute_log_mel_spectrogram(audio, sr=16000, n_mels=80)
         mel_tensor = torch.from_numpy(mel).float().unsqueeze(0).to(self.device)
 
+        confidence = 0.0
         if self.model is not None:
-            decoded_codes = self.model.decode_greedy(mel_tensor)[0]
+            if use_beam_search:
+                batch_codes, batch_confs = self.model.decode_beam_search(mel_tensor, beam_width=8)
+                decoded_codes = batch_codes[0]
+                confidence = batch_confs[0]
+            else:
+                decoded_codes = self.model.decode_greedy(mel_tensor)[0]
+                confidence = 0.5
         else:
             decoded_codes = []
 
-        # Decode discrete codes into all representations
         kannada_text = decode_from_custom_code(decoded_codes, "kannada") if decoded_codes else ""
+        if lexicon_rescore and kannada_text:
+            kannada_text = self._rescore_kannada_words(kannada_text)
+            decoded_codes = encode_to_custom_code(kannada_text) if kannada_text else decoded_codes
         tigalari_text = decode_from_custom_code(decoded_codes, "tigalari") if decoded_codes else ""
         roman_text = decode_from_custom_code(decoded_codes, "roman") if decoded_codes else ""
 
@@ -481,6 +691,7 @@ class TuluPhoneticASRInference:
             "kannada": kannada_text,
             "tigalari": tigalari_text,
             "romanized": roman_text,
+            "confidence": round(confidence, 4),
             "latency_ms": round(latency, 2),
             "audio_duration_sec": round(dur_sec, 2),
             "device": self.device,

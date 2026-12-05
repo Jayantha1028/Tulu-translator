@@ -15,6 +15,7 @@ Usage Examples:
 import sys
 import os
 import argparse
+from typing import Optional
 
 # Ensure import works whether executed directly (`python cli.py`) or as package module
 CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -83,42 +84,38 @@ def run_interactive(from_script="auto", to_script="tigalari", debug=False):
             print(f"Error: {e}\n")
 
 
-def launch_web(port=9000):
-    """Launches the local web transliterator & ASR speech studio in browser."""
+def create_web_handler(web_dir: Optional[str] = None):
+    """Build the HTTP handler class serving the Web Studio UI and REST APIs."""
     import http.server
-    import socketserver
-    import threading
     import json
-    import io
     import time
-    import webbrowser
 
-    web_dir = WEB_DIR if os.path.isdir(WEB_DIR) else os.path.join(CURRENT_DIR, "web")
+    target_dir = web_dir or (WEB_DIR if os.path.isdir(WEB_DIR) else os.path.join(CURRENT_DIR, "web"))
 
-    if not os.path.isdir(web_dir):
-        print(f"Error: Web directory not found at {web_dir}")
-        return
+    # Lazy-load recognizers keyed by backend ('whisper', 'phonetic', 'auto')
+    _recognizers: dict = {}
 
-    # Lazy-load recognizer instance
-    _speech_recognizer = None
-
-    def get_recognizer():
-        nonlocal _speech_recognizer
-        if _speech_recognizer is None:
+    def get_recognizer(backend: str = "whisper"):
+        key = backend if backend in ("whisper", "phonetic", "auto") else "whisper"
+        if key not in _recognizers:
             from kannada_tigalari_converter.asr.tulu_asr_engine import TuluSpeechRecognizer
-            _speech_recognizer = TuluSpeechRecognizer()
-        return _speech_recognizer
+            _recognizers[key] = TuluSpeechRecognizer(asr_backend=key)
+        return _recognizers[key]
 
     class TuluWebRequestHandler(http.server.SimpleHTTPRequestHandler):
         def __init__(self, *args, **kwargs):
-            super().__init__(*args, directory=web_dir, **kwargs)
+            super().__init__(*args, directory=target_dir, **kwargs)
 
         def do_POST(self):
+            import urllib.parse
+            parsed_url = urllib.parse.urlparse(self.path)
+            req_path = parsed_url.path
+            query_params = urllib.parse.parse_qs(parsed_url.query)
             t0 = time.time()
             status_code = 200
             event_name = "api_request"
 
-            if self.path == "/api/asr/transcribe":
+            if req_path == "/api/asr/transcribe":
                 event_name = "asr_transcribe"
                 try:
                     content_length = int(self.headers.get("Content-Length", 0))
@@ -126,6 +123,7 @@ def launch_web(port=9000):
 
                     content_type = self.headers.get("Content-Type", "")
                     audio_bytes = None
+                    backend = query_params.get("backend", [self.headers.get("X-ASR-Backend", "whisper")])[0]
 
                     if "application/json" in content_type:
                         import base64
@@ -134,6 +132,7 @@ def launch_web(port=9000):
                         if "," in b64_data:
                             b64_data = b64_data.split(",")[1]
                         audio_bytes = base64.b64decode(b64_data)
+                        backend = payload.get("backend", backend)
                     elif "multipart/form-data" in content_type:
                         # Simple boundary-based extractor
                         boundary = content_type.split("boundary=")[-1].strip().encode()
@@ -153,10 +152,11 @@ def launch_web(port=9000):
                         self._send_json({"error": "No audio data received"}, status=status_code)
                         return
 
-                    recognizer = get_recognizer()
+                    recognizer = get_recognizer(backend)
                     res = recognizer.transcribe(audio_bytes)
                     self._send_json({
                         "success": True,
+                        "backend": backend,
                         **res.to_dict()
                     })
                 except Exception as e:
@@ -353,7 +353,7 @@ def launch_web(port=9000):
                     GLOBAL_LOGGER.log("tulu-slm", "INFO", event_name, f"Processed in {dur_ms:.1f}ms", duration_ms=dur_ms)
                 return
 
-            elif self.path == "/api/dataset/export-lora":
+            elif req_path == "/api/dataset/export-lora":
                 event_name = "export_lora_dataset"
                 try:
                     from kannada_tigalari_converter.nlp.neural_translator import NeuralTuluTranslator
@@ -366,6 +366,68 @@ def launch_web(port=9000):
                     })
                 except Exception as e:
                     status_code = 500
+                    self._send_json({"success": False, "error": str(e)}, status=status_code)
+                return
+
+            elif req_path == "/api/codec/encode":
+                event_name = "codec_encode"
+                try:
+                    content_length = int(self.headers.get("Content-Length", 0))
+                    body = self.rfile.read(content_length)
+                    payload = json.loads(body.decode("utf-8")) if body else {}
+                    text = payload.get("text", "")
+                    from kannada_tigalari_converter.core.tulu_phonetic_codec import TuluPhoneticCodec
+                    stats = TuluPhoneticCodec.inspect_memory_stats(text)
+                    self._send_json({
+                        "success": True,
+                        **stats,
+                        "discrete_codes": TuluPhoneticCodec.encode(text),
+                        "discrete_hex": TuluPhoneticCodec.encode_to_hex(text),
+                    })
+                except Exception as e:
+                    status_code = 500
+                    self._send_json({"success": False, "error": str(e)}, status=status_code)
+                return
+
+            elif req_path == "/api/codec/decode":
+                event_name = "codec_decode"
+                try:
+                    content_length = int(self.headers.get("Content-Length", 0))
+                    body = self.rfile.read(content_length)
+                    payload = json.loads(body.decode("utf-8")) if body else {}
+                    raw = payload.get("codes", payload.get("data", ""))
+                    target = payload.get("target", "tigalari")
+                    from kannada_tigalari_converter.core.tulu_phonetic_codec import (
+                        TuluPhoneticCodec,
+                        decode_from_custom_code,
+                    )
+                    if isinstance(raw, list):
+                        codes = [int(x) for x in raw]
+                    else:
+                        s = str(raw).strip()
+                        tokens = s.replace(",", " ").split()
+                        has_hex_letters = any(any(c in "abcdefABCDEF" for c in tok) for tok in tokens)
+                        is_hex = bool(tokens) and (bool(payload.get("is_hex")) or has_hex_letters) and all(
+                            all(c in "0123456789abcdefABCDEF" for c in tok) and len(tok) == 2 for tok in tokens
+                        )
+                        if s.startswith("[") and s.endswith("]"):
+                            codes = [int(x) for x in json.loads(s)]
+                        elif is_hex:
+                            codes = list(bytes.fromhex("".join(tokens)))
+                        else:
+                            codes = [int(x) for x in tokens]
+                    decoded = decode_from_custom_code(codes, target_format=target)
+                    self._send_json({
+                        "success": True,
+                        "target": target,
+                        "codes": codes,
+                        "tigalari": TuluPhoneticCodec.decode(codes, "tigalari"),
+                        "kannada": TuluPhoneticCodec.decode(codes, "kannada"),
+                        "roman": TuluPhoneticCodec.decode(codes, "roman"),
+                        "decoded": decoded,
+                    })
+                except Exception as e:
+                    status_code = 400
                     self._send_json({"success": False, "error": str(e)}, status=status_code)
                 return
 
@@ -499,17 +561,37 @@ def launch_web(port=9000):
                     parsed = urllib.parse.urlparse(self.path)
                     params = urllib.parse.parse_qs(parsed.query)
                     word = params.get("word", ["ನಮಸ್ಕಾರ"])[0]
+                    backend = params.get("backend", ["whisper"])[0]
 
                     from kannada_tigalari_converter.asr.tulu_audio_pipeline import SyntheticTuluAudioGenerator
                     sample_path = "/tmp/tulu_web_sample.wav"
                     SyntheticTuluAudioGenerator.synthesize_to_wav(word, sample_path)
 
-                    recognizer = get_recognizer()
+                    recognizer = get_recognizer(backend)
                     res = recognizer.transcribe(sample_path)
                     self._send_json({
                         "success": True,
+                        "backend": backend,
                         "sample_word": word,
                         **res.to_dict()
+                    })
+                except Exception as e:
+                    self._send_json({"success": False, "error": str(e)}, status=500)
+                return
+
+            if self.path.startswith("/api/codec/stats"):
+                try:
+                    import urllib.parse
+                    parsed = urllib.parse.urlparse(self.path)
+                    params = urllib.parse.parse_qs(parsed.query)
+                    text = params.get("text", [""])[0]
+                    from kannada_tigalari_converter.core.tulu_phonetic_codec import TuluPhoneticCodec
+                    stats = TuluPhoneticCodec.inspect_memory_stats(text)
+                    self._send_json({
+                        "success": True,
+                        "discrete_codes": TuluPhoneticCodec.encode(text),
+                        "discrete_hex": TuluPhoneticCodec.encode_to_hex(text),
+                        **stats,
                     })
                 except Exception as e:
                     self._send_json({"success": False, "error": str(e)}, status=500)
@@ -562,10 +644,24 @@ def launch_web(port=9000):
             self.end_headers()
             self.wfile.write(response)
 
-    handler = TuluWebRequestHandler
+    return TuluWebRequestHandler
+
+
+def launch_web(port=9000):
+    """Launches the local web transliterator & ASR speech studio in browser."""
+    import socket
+    import socketserver
+    import threading
+    import webbrowser
+
+    web_dir = WEB_DIR if os.path.isdir(WEB_DIR) else os.path.join(CURRENT_DIR, "web")
+    if not os.path.isdir(web_dir):
+        print(f"Error: Web directory not found at {web_dir}")
+        return
+
+    handler = create_web_handler(web_dir)
 
     # Find free port if requested port is taken
-    import socket
     s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     try:
         s.bind(("127.0.0.1", port))
@@ -657,6 +753,18 @@ def main():
     parser.add_argument(
         "--ocr-pages", dest="ocr_pages", default="3,4",
         help="Comma-separated page numbers for OCR processing (default: 3,4)"
+    )
+    parser.add_argument(
+        "--ocr-all-local", action="store_true",
+        help="Run full-book Kannada digital/Tesseract OCR on every PDF in downloads/ and update CSVs"
+    )
+    parser.add_argument(
+        "--train-kn-en", action="store_true",
+        help="Train the offline Attention Seq2Seq KN-EN translator on parallel corpus"
+    )
+    parser.add_argument(
+        "--train-nmt", action="store_true",
+        help="Train the offline Attention Seq2Seq Tulu <-> English NMT model"
     )
     parser.add_argument(
         "--nmt-benchmark", action="store_true",
@@ -850,6 +958,30 @@ def main():
             print(f"... and {len(res['sentences']) - 10} more sentences.")
         return
 
+    if args.ocr_all_local:
+        from kannada_tigalari_converter.scrapers.aatana_library_collector import extract_all_local_books_to_csv
+        print("Running full-book Kannada OCR across all local PDFs in downloads/...")
+        res = extract_all_local_books_to_csv()
+        print("OCR complete! Sentence counts per CSV:")
+        for fname, cnt in res["books"].items():
+            print(f"  ✓ {fname}: {cnt} sentences")
+        print(f"  Total unique sentences in merged corpus: {res['total_unique_sentences']}")
+        return
+
+    if args.train_kn_en:
+        from kannada_tigalari_converter.nlp.kn_en_translator import train_kn_en_seq2seq
+        print("Training KN-EN Attention Seq2Seq model...")
+        res = train_kn_en_seq2seq(epochs=args.epochs if "--epochs" in sys.argv else 40)
+        print("Training summary:", res)
+        return
+
+    if args.train_nmt:
+        from kannada_tigalari_converter.nlp.tulu_nmt_pipeline import TuluNMTTrainer
+        print("Training offline Tulu <-> English Neural NMT model...")
+        res = TuluNMTTrainer.train(epochs=args.epochs if "--epochs" in sys.argv else 28)
+        print("Training summary:", res)
+        return
+
     if args.nmt_benchmark:
         from kannada_tigalari_converter.nlp.tulu_nmt_pipeline import load_nmt_benchmark_corpus
         corpus = load_nmt_benchmark_corpus()
@@ -966,7 +1098,8 @@ def main():
     if args.train_phonetic_asr:
         from kannada_tigalari_converter.asr.tulu_phonetic_asr import TuluPhoneticASRTrainer
         trainer = TuluPhoneticASRTrainer()
-        trainer.train(epochs=args.epochs)
+        ctc_epochs = args.epochs if "--epochs" in sys.argv else 60
+        trainer.train(epochs=ctc_epochs)
         return
 
     # ── Morphological Analyzer Handlers ──

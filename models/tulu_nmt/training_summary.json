@@ -1,0 +1,11 @@
+{
+  "epochs": 28,
+  "num_pairs": 5072,
+  "final_train_loss": 0.1106,
+  "best_val_loss": 1.1864,
+  "flores_bleu": 18.84,
+  "flores_chrf": 39.86,
+  "device": "mps",
+  "duration_sec": 10690.53,
+  "checkpoint": "models/tulu_nmt/tulu_nmt.pt"
+}

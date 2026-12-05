@@ -128,13 +128,18 @@ TIGALARI_TO_KANNADA: Dict[str, str] = {
     v: k for k, v in KANNADA_TO_TIGALARI.items()
 }
 
-# Control characters reverse mapping
-TIGALARI_TO_KANNADA['\U000113CE'] = '್'  # SIGN VIRAMA
-TIGALARI_TO_KANNADA['\U000113D0'] = '್'  # CONJOINER
+# Control characters & remaining Unicode 16.0 extensions reverse mapping
+TIGALARI_TO_KANNADA['\U000113CE'] = '್'   # SIGN VIRAMA
+TIGALARI_TO_KANNADA['\U000113D0'] = '್'   # CONJOINER
+TIGALARI_TO_KANNADA['\U000113D1'] = 'ರ್'  # TULU-TIGALARI REPHA
+TIGALARI_TO_KANNADA['\U000113D2'] = '್'   # TULU-TIGALARI GEMINATION MARK
+TIGALARI_TO_KANNADA['\U000113D3'] = 'ಃ'   # TULU-TIGALARI SIGN PLUTA (elongation)
 # Legacy / alternative Tigalari characters if encountered
 TIGALARI_TO_KANNADA['\U0001138C'] = 'ಎ'  # Tulu-Tigalari archaic letter
 TIGALARI_TO_KANNADA['\U000113C3'] = 'ೆ'  # Tulu-Tigalari archaic vowel sign
 TIGALARI_TO_KANNADA['\U000113CF'] = '್'  # LOOPED VIRAMA
+TIGALARI_TO_KANNADA['\U000113D7'] = 'ಓಂ' # SIGN OM PUSHPIKA
+TIGALARI_TO_KANNADA['\U000113D8'] = 'ಶ್ರೀ' # SIGN SHRII PUSHPIKA
 
 # KTSA Modern Tulu Proposed Extensions (L2/25-063, L2/25-095, L2/25-096)
 TIGALARI_TO_KANNADA['\U000113CB'] = 'ು್'  # SIGN TULU HALF U (Pu-vowel)

@@ -215,6 +215,12 @@ class TestMultiLanguageTTS(unittest.TestCase):
         self.assertEqual(res["language_profile"], "english")
         self.assertTrue(len(res["audio_base64"]) > 100)
 
+    def test_articulatory_phoneme_formant_tts(self):
+        res = TuluTTSEngine.synthesize_speech("ಕೋಡೆ್ ಉಂಡು್", language="tulu", prefer_formant=True)
+        self.assertTrue(res["success"])
+        self.assertEqual(res["source_mode"], "acoustic_formants")
+        self.assertGreater(len(res["audio_base64"]), 1000)
+
 
 if __name__ == "__main__":
     unittest.main()

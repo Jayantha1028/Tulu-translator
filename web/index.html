@@ -72,6 +72,7 @@
     <div class="quick-row">
       <span class="quick-label">Special Characters:</span>
       <button class="char-chip" data-char="ೆ್" title="Tulu open-e sound (ae)">ೆ್ (Tulu ae)</button>
+      <button class="char-chip" data-char="ು್" title="KTSA Tulu Half-U (U+113CB)">ು್ (Half-U)</button>
       <button class="char-chip" data-char="್" title="Virama / Halant">್ (Halant)</button>
       <button class="char-chip" data-char="ಂ" title="Anusvara">ಂ (Anusvara)</button>
       <button class="char-chip" data-char="ಃ" title="Visarga">ಃ (Visarga)</button>
@@ -80,6 +81,7 @@
       <button class="char-chip" data-char="ೞ" title="Retroflex Liquid Zha">ೞ (Zha)</button>
       <button class="char-chip" data-char="ಞ" title="Palatal Nasal Nya">ಞ (Nya)</button>
       <button class="char-chip" data-char="ಙ" title="Velar Nasal Nga">ಙ (Nga)</button>
+      <button class="char-chip" data-char="೦೧೨" title="KTSA Numerals (U+113F0–F9)">೦೧೨ (KTSA Digits)</button>
     </div>
 
     <!-- Main Side-by-Side Transliterator Panels -->
@@ -153,7 +155,12 @@
           <span class="speech-badge">🎙️ Tulu Speech-to-Text Studio</span>
           <span class="speech-sub">LLM-Powered Native Voice Recognition (M4 MPS Accelerated)</span>
         </div>
-        <div class="speech-actions-top">
+        <div class="speech-actions-top" style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+          <select id="asrBackendSelect" class="action-btn" title="Choose speech model backend">
+            <option value="whisper" selected>Whisper-tiny LoRA</option>
+            <option value="phonetic">Discrete Phonetic CTC (256-ID)</option>
+            <option value="auto">Auto (Whisper → CTC Fallback)</option>
+          </select>
           <button id="asrSampleBtn" class="action-btn" title="Synthesize and transcribe a sample Tulu voice">▶ Try Sample Voice</button>
         </div>
       </div>
@@ -206,6 +213,10 @@
             <div class="asr-script-label">English Translation</div>
             <div id="asrEnglishText" class="asr-script-content trans-en"></div>
           </div>
+          <div class="asr-script-item" style="grid-column: 1 / -1;">
+            <div class="asr-script-label">Discrete 1-Byte Phonetic IDs &amp; Hex</div>
+            <div id="asrDiscreteIdsText" class="asr-script-content font-mono" style="font-size: 0.85rem;"></div>
+          </div>
         </div>
       </div>
     </div>
@@ -235,6 +246,7 @@
           <label for="ocrLangSelect">OCR Model:</label>
           <select id="ocrLangSelect">
             <option value="kan+eng" selected>Kannada + English (kan+eng)</option>
+            <option value="tigalari">Tulu-Tigalari Glyph OCR (Unicode 16.0)</option>
             <option value="kan">Kannada (ಕನ್ನಡ)</option>
             <option value="eng">English (Latin)</option>
           </select>
@@ -303,6 +315,33 @@
         </summary>
         <div class="accordion-content">
           <div id="codepointContainer" class="codepoints-grid"></div>
+        </div>
+      </details>
+    </div>
+
+    <!-- Custom 1-Byte Discrete Phonetic Codec Inspector -->
+    <div id="customCodecSection" class="info-accordion">
+      <details>
+        <summary class="accordion-summary">
+          <span>🧬 Standalone 1-Byte Discrete Phonetic Codec (IDs 0–255 &amp; Hex)</span>
+          <span>▼</span>
+        </summary>
+        <div class="accordion-content">
+          <div style="display:flex; flex-wrap:wrap; gap:12px; align-items:center; margin-bottom:10px;">
+            <span id="codecSummaryBadge" class="asr-badge latency">Ready</span>
+            <span id="codecHexOutput" class="font-mono" style="font-size:0.88rem; color:#0f172a;"></span>
+          </div>
+          <div id="codecIdsOutput" class="font-mono" style="font-size:0.86rem; background:#f8fafc; padding:8px 10px; border-radius:6px; margin-bottom:10px;"></div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+            <input type="text" id="codecDecodeInput" placeholder="Enter IDs or hex (e.g. 84 40 78 102 74 37 78 33)" style="flex:1; min-width:220px; padding:8px 10px; border:1px solid #cbd5e1; border-radius:6px;">
+            <select id="codecDecodeTarget" class="action-btn">
+              <option value="tigalari" selected>Tigalari</option>
+              <option value="kannada">Kannada</option>
+              <option value="roman">Roman ASCII</option>
+            </select>
+            <button id="codecDecodeBtn" class="action-btn primary">Decode Stream</button>
+          </div>
+          <div id="codecDecodeOutput" class="tigalari-font" style="margin-top:8px; font-size:1.15rem; min-height:24px;"></div>
         </div>
       </details>
     </div>

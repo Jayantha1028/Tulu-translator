@@ -60,6 +60,29 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
+  let codecStatsTimer = null;
+  async function refreshCodecStats(text) {
+    const badge = document.getElementById('codecSummaryBadge');
+    const hexOut = document.getElementById('codecHexOutput');
+    const idsOut = document.getElementById('codecIdsOutput');
+    if (!badge || !hexOut || !idsOut) return;
+    if (!text || !text.trim()) {
+      badge.textContent = 'Ready';
+      hexOut.textContent = '';
+      idsOut.textContent = '';
+      return;
+    }
+    try {
+      const resp = await fetch(`/api/codec/stats?text=${encodeURIComponent(text)}`);
+      if (!resp.ok) return;
+      const data = await resp.json();
+      if (!data.success) return;
+      badge.textContent = `${data.symbol_count} Symbols • ${data.custom_bytes} B (${data.compression_ratio_vs_utf8}x vs ${data.utf8_bytes} B UTF-8)`;
+      hexOut.textContent = `Hex: ${data.discrete_hex}`;
+      idsOut.textContent = `IDs: ${(data.discrete_codes || []).join(' ')}`;
+    } catch (e) {}
+  }
+
   function doTransliteration() {
     const text = sourceInput.value;
     sourceCount.textContent = `${text.length} chars`;
@@ -68,6 +91,7 @@ document.addEventListener('DOMContentLoaded', () => {
       targetOutput.value = '';
       targetCount.textContent = '0 chars';
       renderCodepoints('');
+      refreshCodecStats('');
       return;
     }
 
@@ -85,8 +109,36 @@ document.addEventListener('DOMContentLoaded', () => {
       targetOutput.value = text;
     }
 
-    // Update Live Bilingual Translation Section
+    // Update Live Bilingual Translation & Custom Codec stats
     updateLiveTranslation(text);
+    clearTimeout(codecStatsTimer);
+    codecStatsTimer = setTimeout(() => refreshCodecStats(text), 180);
+  }
+
+  const codecDecodeBtn = document.getElementById('codecDecodeBtn');
+  if (codecDecodeBtn) {
+    codecDecodeBtn.addEventListener('click', async () => {
+      const raw = (document.getElementById('codecDecodeInput')?.value || '').trim();
+      const target = document.getElementById('codecDecodeTarget')?.value || 'tigalari';
+      const outEl = document.getElementById('codecDecodeOutput');
+      if (!raw || !outEl) return;
+      try {
+        const resp = await fetch('/api/codec/decode', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ data: raw, target })
+        });
+        const res = await resp.json();
+        if (res.success) {
+          outEl.className = target === 'tigalari' ? 'tigalari-font' : 'kannada-font';
+          outEl.textContent = `${res.decoded}   (KN: ${res.kannada} | Roman: ${res.roman})`;
+        } else {
+          outEl.textContent = `Error: ${res.error || 'Invalid stream'}`;
+        }
+      } catch (err) {
+        outEl.textContent = `Decode failed: ${err.message}`;
+      }
+    });
   }
 
   // -------------------------------------------------------------
@@ -913,6 +965,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const asrAudioPreview = document.getElementById('asrAudioPreview');
   const asrFileInput = document.getElementById('asrFileInput');
   const asrSampleBtn = document.getElementById('asrSampleBtn');
+  const asrBackendSelect = document.getElementById('asrBackendSelect');
   const asrStatus = document.getElementById('asrStatus');
   const asrResultBox = document.getElementById('asrResultBox');
   const asrLatencyBadge = document.getElementById('asrLatencyBadge');
@@ -922,6 +975,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const asrTigalariText = document.getElementById('asrTigalariText');
   const asrLatinText = document.getElementById('asrLatinText');
   const asrEnglishText = document.getElementById('asrEnglishText');
+  const asrDiscreteIdsText = document.getElementById('asrDiscreteIdsText');
 
   let isRecording = false;
   let audioContext = null;
@@ -1058,19 +1112,26 @@ document.addEventListener('DOMContentLoaded', () => {
     if (asrEnglishText) {
       asrEnglishText.textContent = data.english || 'Spoken Tulu audio phrase';
     }
+    if (asrDiscreteIdsText) {
+      const ids = Array.isArray(data.discrete_codes) ? data.discrete_codes.join(' ') : '';
+      const hex = data.discrete_hex || '';
+      asrDiscreteIdsText.textContent = ids ? `IDs: [${ids}]   •   Hex: ${hex}` : 'N/A';
+    }
 
     setAsrStatus(`✨ Transcribed in ${latencyMs}ms (${deviceStr} accelerated).`);
     showToast('Speech recognized successfully!');
   }
 
   async function handleAudioBlob(blob, filename = 'speech.wav') {
-    setAsrStatus('Transcribing speech on Apple M4 MPS Neural Engine...');
+    const backend = asrBackendSelect ? asrBackendSelect.value : 'whisper';
+    setAsrStatus(`Transcribing speech via ${backend} engine...`);
     try {
-      const resp = await fetch('/api/asr/transcribe', {
+      const resp = await fetch(`/api/asr/transcribe?backend=${encodeURIComponent(backend)}`, {
         method: 'POST',
         headers: {
           'Content-Type': blob.type || 'audio/wav',
-          'X-Filename': filename
+          'X-Filename': filename,
+          'X-ASR-Backend': backend
         },
         body: blob
       });
@@ -1266,7 +1327,8 @@ document.addEventListener('DOMContentLoaded', () => {
       setAsrStatus(`Synthesizing voice sample "${prompt}" and transcribing...`);
 
       try {
-        const resp = await fetch(`/api/asr/test-sample?word=${encodeURIComponent(prompt)}`);
+        const backend = asrBackendSelect ? asrBackendSelect.value : 'whisper';
+        const resp = await fetch(`/api/asr/test-sample?word=${encodeURIComponent(prompt)}&backend=${encodeURIComponent(backend)}`);
         if (!resp.ok) {
           throw new Error(`Server returned HTTP ${resp.status}`);
         }
@@ -1610,7 +1672,12 @@ document.addEventListener('DOMContentLoaded', () => {
         if (res.success && res.matched) {
           if (slateMatchSymbol) slateMatchSymbol.textContent = res.symbol || '✨';
           if (slateMatchLabel) slateMatchLabel.textContent = `${res.label || res.symbol} ${res.emoji || ''}`;
-          if (slateMatchMeta) slateMatchMeta.textContent = `Confidence: ${(res.confidence * 100).toFixed(0)}% • Strokes: ${res.stroke_count}`;
+          if (slateMatchMeta) {
+            const topAlts = Array.isArray(res.candidates)
+              ? res.candidates.slice(0, 3).map(c => `${c.symbol} (${Math.round(c.confidence * 100)}%)`).join(', ')
+              : '';
+            slateMatchMeta.textContent = `Confidence: ${(res.confidence * 100).toFixed(0)}% • Strokes: ${res.stroke_count}${topAlts ? ' • Top: ' + topAlts : ''}`;
+          }
           if (slateUseCharBtn) {
             slateUseCharBtn.style.display = 'inline-block';
             slateUseCharBtn.onclick = () => {

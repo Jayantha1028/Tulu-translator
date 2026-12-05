@@ -99,11 +99,18 @@ class TuluSpeechRecognizer:
     and instantaneous multi-script translation.
     """
 
-    def __init__(self, model_name_or_path: str = "openai/whisper-tiny", device: Optional[str] = None):
+    def __init__(
+        self,
+        model_name_or_path: str = "openai/whisper-tiny",
+        device: Optional[str] = None,
+        asr_backend: str = "whisper",
+    ):
         self.model_name = model_name_or_path
         self.device = self._select_device(device)
+        self.asr_backend = asr_backend if asr_backend in ("whisper", "phonetic", "auto") else "whisper"
         self.model = None
         self.processor = None
+        self.phonetic_engine = None
 
         self._init_engine()
 
@@ -127,6 +134,18 @@ class TuluSpeechRecognizer:
             except Exception:
                 pass
 
+        # Load lightweight 256-class Discrete Phonetic CTC backend when requested or in auto mode
+        if self.asr_backend in ("phonetic", "auto"):
+            try:
+                from .tulu_phonetic_asr import TuluPhoneticASRInference
+                phon_ckpt = os.path.join(ROOT_DIR, "models", "tulu_phonetic_ctc", "tulu_phonetic_asr.pt")
+                if os.path.isfile(phon_ckpt):
+                    self.phonetic_engine = TuluPhoneticASRInference(model_path=phon_ckpt, device=self.device)
+            except Exception as err:
+                print(f"[Tulu ASR] Info: Phonetic CTC load skipped ({err}).")
+            if self.asr_backend == "phonetic":
+                return
+
         # Load Hugging Face Whisper model if available
         if WhisperForConditionalGeneration is not None and torch is not None:
             try:
@@ -136,7 +155,7 @@ class TuluSpeechRecognizer:
                 self.processor = WhisperProcessor.from_pretrained(self.model_name)
                 self.model = WhisperForConditionalGeneration.from_pretrained(
                     self.model_name,
-                    torch_dtype=dtype,
+                    dtype=dtype,
                     low_cpu_mem_usage=True,
                 ).to(torch_device)
 
@@ -149,7 +168,10 @@ class TuluSpeechRecognizer:
                     if self._adapter_wer_is_usable(adapter_wer):
                         try:
                             from peft import PeftModel
-                            self.model = PeftModel.from_pretrained(self.model, lora_dir)
+                            peft_model = PeftModel.from_pretrained(self.model, lora_dir)
+                            # Merging LoRA weights fixes Transformers 5.x EncoderDecoderCache mismatch
+                            # and eliminates adapter runtime overhead.
+                            self.model = peft_model.merge_and_unload()
                             print(f"[Tulu ASR] Activated validated Tulu LoRA adapter (WER {adapter_wer:.3f})")
                         except Exception as err:
                             print(f"[Tulu ASR] Info: Base Whisper loaded (LoRA note: {err})")
@@ -157,8 +179,11 @@ class TuluSpeechRecognizer:
                         print(f"[Tulu ASR] Ignoring adapter with unusable or missing validation WER ({adapter_wer!r}); using base Whisper.")
 
                 generation_config = getattr(self.model, "generation_config", None)
-                if generation_config is not None and hasattr(generation_config, "forced_decoder_ids"):
-                    generation_config.forced_decoder_ids = None
+                if generation_config is not None:
+                    if hasattr(generation_config, "forced_decoder_ids"):
+                        generation_config.forced_decoder_ids = None
+                    if hasattr(generation_config, "max_length"):
+                        generation_config.max_length = None
 
                 self.model.eval()
                 print(f"[Tulu ASR] Loaded neural Whisper engine '{self.model_name}' on device '{self.device}'")
@@ -183,9 +208,17 @@ class TuluSpeechRecognizer:
         # 2. Decoding
         kannada_text = ""
         confidence = 0.0
+        preset_codes: Optional[List[int]] = None
 
-        # Option A: Neural Whisper Decoding if loaded
-        if self.model is not None and self.processor is not None and torch is not None:
+        # Option A: Discrete Phonetic CTC Backend when explicitly requested
+        if self.asr_backend == "phonetic" and self.phonetic_engine is not None:
+            phon_res = self.phonetic_engine.transcribe(audio_trimmed)
+            kannada_text = phon_res.get("kannada") or phon_res.get("romanized") or ""
+            preset_codes = phon_res.get("discrete_codes") or None
+            confidence = float(phon_res.get("confidence", 0.75))
+
+        # Option B: Neural Whisper Decoding if loaded
+        elif self.model is not None and self.processor is not None and torch is not None:
             try:
                 torch_device = torch.device(self.device)
                 dtype = torch.float32 if self.device == "cpu" else torch.float16
@@ -197,15 +230,21 @@ class TuluSpeechRecognizer:
                 )
                 input_features = inputs.input_features.to(torch_device, dtype=dtype)
 
+                gen_kwargs = dict(
+                    input_features=input_features,
+                    language="kannada",
+                    task="transcribe",
+                    max_new_tokens=64,
+                    return_dict_in_generate=True,
+                    output_scores=True,
+                )
                 with torch.no_grad():
-                    generated = self.model.generate(
-                        input_features=input_features,
-                        language="kannada",
-                        task="transcribe",
-                        max_new_tokens=64,
-                        return_dict_in_generate=True,
-                        output_scores=True,
-                    )
+                    try:
+                        generated = self.model.generate(**gen_kwargs)
+                    except AttributeError:
+                        # Safe fallback for unmerged PEFT adapters under Transformers 5.x
+                        generated = self.model.generate(**gen_kwargs, use_cache=False)
+
                     kannada_text = self.processor.batch_decode(
                         generated.sequences,
                         skip_special_tokens=True
@@ -217,6 +256,13 @@ class TuluSpeechRecognizer:
                         torch.mps.empty_cache()
             except Exception as e:
                 print(f"[Tulu ASR] Neural decode notice: {e}, falling back to acoustic matcher.")
+
+        # Option C: In auto mode only, fall back to Phonetic CTC if Whisper yielded nothing
+        if not kannada_text and self.asr_backend == "auto" and self.phonetic_engine is not None:
+            phon_res = self.phonetic_engine.transcribe(audio_trimmed)
+            kannada_text = phon_res.get("kannada") or phon_res.get("romanized") or ""
+            preset_codes = phon_res.get("discrete_codes") or None
+            confidence = float(phon_res.get("confidence", 0.5))
 
         # Do not turn synthetic tones into guessed words when neural ASR is absent
         # or fails. The old tone matcher had no text-dependent acoustic signal.
@@ -378,6 +424,7 @@ class TuluSpeechRecognizer:
             latency_ms=latency,
             device=self.device,
             audio_duration_sec=duration_sec,
+            discrete_codes=preset_codes if preset_codes and kannada_text == canonical_recognition else None,
         )
 
     @staticmethod

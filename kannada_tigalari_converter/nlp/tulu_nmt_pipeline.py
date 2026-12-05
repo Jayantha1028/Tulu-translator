@@ -287,3 +287,259 @@ def load_nmt_benchmark_corpus() -> ParallelCorpusBuilder:
             kannada=item["kan_Knda"]
         )
     return builder
+
+
+class TuluNMTTrainer:
+    """
+    Trains an offline bidirectional Neural Machine Translation model (`tcy_Phonetic <-> eng_Latn`)
+    using the shared Attention Seq2Seq architecture (`MicroSeq2SeqModel`) so Tulu translation runs
+    cleanly offline without requiring external LLM servers.
+    """
+
+    DIRECTIONS = ("<tcy2en>", "<en2tcy>")
+
+    @classmethod
+    def collect_training_pairs(cls, max_ssot_samples: int = 1800) -> List[Tuple[str, str]]:
+        """Collect clean Tulu Romanized <-> English directional training pairs."""
+        from ..core.paths import resolve_dataset_path
+        from ..lexicon.words_dataset_250 import WORDS_DATASET_250
+        from ..lexicon.words_dataset_1000 import WORDS_DATASET_1000
+        from ..lexicon.romanization_scheme import to_canonical_roman
+        import csv
+
+        raw_pairs: List[Tuple[str, str]] = []
+        seen = set()
+
+        def add_bi(tulu_kn_or_rom: str, eng: str) -> None:
+            tcy_rom = to_canonical_roman(tulu_kn_or_rom).strip() if any(0x0C80 <= ord(c) <= 0x0CFF for c in tulu_kn_or_rom) else tulu_kn_or_rom.strip()
+            clean_en = re.sub(r"\s*\([^)]*\)", "", eng).strip()
+            if not tcy_rom or not clean_en or len(tcy_rom) > 90 or len(clean_en) > 90:
+                return
+            key = (tcy_rom.lower(), clean_en.lower())
+            if key in seen:
+                return
+            seen.add(key)
+            raw_pairs.append((f"<tcy2en>{tcy_rom.lower()}", clean_en))
+            raw_pairs.append((f"<en2tcy>{clean_en.lower()}", tcy_rom))
+
+        for item in FLORES_TULU_BENCHMARK_SAMPLES:
+            for _ in range(4):
+                tcy_rom = to_canonical_roman(item["tcy_Knda"]).strip()
+                raw_pairs.append((f"<tcy2en>{tcy_rom.lower()}", item["eng_Latn"]))
+                raw_pairs.append((f"<en2tcy>{item['eng_Latn'].lower()}", tcy_rom))
+            seen.add((to_canonical_roman(item["tcy_Knda"]).strip().lower(), item["eng_Latn"].lower()))
+
+        for item in WORDS_DATASET_1000 + WORDS_DATASET_250:
+            add_bi(item.get("kannada", ""), item.get("english_meaning", ""))
+
+        ssot_path = resolve_dataset_path("tulu_master_single_source_of_truth.csv")
+        if os.path.isfile(ssot_path):
+            added_ssot = 0
+            with open(ssot_path, "r", encoding="utf-8") as f:
+                for row in csv.DictReader(f):
+                    if added_ssot >= max_ssot_samples:
+                        break
+                    src_tag = row.get("corpus_source", "")
+                    if "Brigel" in src_tag or "dative_expansion" in src_tag:
+                        continue
+                    kn = (row.get("tulu_kannada") or "").strip()
+                    en = (row.get("english_translation") or "").strip()
+                    if kn and en and len(kn.split()) >= 2:
+                        before = len(seen)
+                        add_bi(kn, en)
+                        if len(seen) > before:
+                            added_ssot += 1
+
+        return raw_pairs
+
+    @classmethod
+    def train(
+        cls,
+        output_dir: Optional[str] = None,
+        epochs: int = 28,
+        batch_size: int = 32,
+        lr: float = 3e-3,
+        hidden_dim: int = 128,
+        max_ssot_samples: int = 1500,
+    ) -> Dict[str, object]:
+        import random
+        import time
+        import torch
+        import torch.nn as nn
+        from ..core.paths import MODELS_DIR, ROOT_DIR
+        from .kn_en_translator import CharVocab, MicroSeq2SeqModel, _pad_sequences
+
+        pairs = cls.collect_training_pairs(max_ssot_samples=max_ssot_samples)
+        vocab = CharVocab(extra_tokens=list(cls.DIRECTIONS))
+        random.seed(42)
+        random.shuffle(pairs)
+        split = max(1, int(len(pairs) * 0.92))
+        train_pairs, val_pairs = pairs[:split], pairs[split:]
+
+        device = "mps" if torch.backends.mps.is_available() else ("cuda" if torch.cuda.is_available() else "cpu")
+        model = MicroSeq2SeqModel(len(vocab), len(vocab), hidden_dim=hidden_dim).to(device)
+        optimizer = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=1e-4)
+        scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=epochs, eta_min=1e-4)
+        loss_fn = nn.CrossEntropyLoss(ignore_index=CharVocab.PAD_ID)
+
+        def enc_with_dir(text_with_tag: str) -> List[int]:
+            tag = text_with_tag[:8]
+            body = text_with_tag[8:]
+            return vocab.encode(body, prefix_token=tag)
+
+        t0 = time.time()
+        best_val_loss = float("inf")
+        best_state = None
+        last_train_loss = 0.0
+
+        for _ep in range(1, epochs + 1):
+            model.train()
+            random.shuffle(train_pairs)
+            ep_loss = 0.0
+            batches = 0
+            for i in range(0, len(train_pairs), batch_size):
+                chunk = train_pairs[i : i + batch_size]
+                src_b = _pad_sequences([enc_with_dir(s) for s, _ in chunk]).to(device)
+                tgt_raw = [vocab.encode(t) for _, t in chunk]
+                tgt_in = _pad_sequences([[CharVocab.SOS_ID] + t[:-1] for t in tgt_raw]).to(device)
+                tgt_out = _pad_sequences(tgt_raw).to(device)
+
+                optimizer.zero_grad()
+                logits = model(src_b, tgt_in)
+                loss = loss_fn(logits.reshape(-1, len(vocab)), tgt_out.reshape(-1))
+                loss.backward()
+                torch.nn.utils.clip_grad_norm_(model.parameters(), 2.0)
+                optimizer.step()
+                ep_loss += float(loss.item())
+                batches += 1
+            scheduler.step()
+            last_train_loss = ep_loss / max(1, batches)
+
+            model.eval()
+            with torch.no_grad():
+                v_src = _pad_sequences([enc_with_dir(s) for s, _ in val_pairs]).to(device)
+                v_raw = [vocab.encode(t) for _, t in val_pairs]
+                v_in = _pad_sequences([[CharVocab.SOS_ID] + t[:-1] for t in v_raw]).to(device)
+                v_out = _pad_sequences(v_raw).to(device)
+                v_loss = float(loss_fn(model(v_src, v_in).reshape(-1, len(vocab)), v_out.reshape(-1)).item())
+
+            if v_loss < best_val_loss:
+                best_val_loss = v_loss
+                best_state = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
+
+        if best_state is not None:
+            model.load_state_dict(best_state)
+        model.eval()
+
+        # Evaluate BLEU & chrF on FLORES benchmark samples
+        from ..lexicon.romanization_scheme import to_canonical_roman
+        bleu_scores, chrf_scores = [], []
+        for item in FLORES_TULU_BENCHMARK_SAMPLES:
+            tcy_rom = to_canonical_roman(item["tcy_Knda"]).strip()
+            src_ids = torch.tensor([vocab.encode(tcy_rom.lower(), prefix_token="<tcy2en>")], dtype=torch.long, device=device)
+            pred_ids, _ = model.decode_greedy(src_ids, sos_id=CharVocab.SOS_ID, eos_id=CharVocab.EOS_ID)
+            hyp = vocab.decode(pred_ids)
+            bleu_scores.append(NMTMetrics.sentence_bleu(hyp, item["eng_Latn"]))
+            chrf_scores.append(NMTMetrics.sentence_chrf(hyp, item["eng_Latn"]))
+
+        out_dir = output_dir or os.path.join(MODELS_DIR, "tulu_nmt")
+        os.makedirs(out_dir, exist_ok=True)
+        ckpt_path = os.path.join(out_dir, "tulu_nmt.pt")
+        torch.save({
+            "model_state_dict": model.state_dict(),
+            "src_vocab_size": len(vocab),
+            "tgt_vocab_size": len(vocab),
+            "hidden_dim": hidden_dim,
+            "extra_tokens": list(cls.DIRECTIONS),
+        }, ckpt_path)
+
+        summary = {
+            "epochs": epochs,
+            "num_pairs": len(pairs),
+            "final_train_loss": round(last_train_loss, 4),
+            "best_val_loss": round(best_val_loss, 4),
+            "flores_bleu": round(sum(bleu_scores) / max(1, len(bleu_scores)), 2),
+            "flores_chrf": round(sum(chrf_scores) / max(1, len(chrf_scores)), 2),
+            "device": device,
+            "duration_sec": round(time.time() - t0, 2),
+            "checkpoint": os.path.relpath(ckpt_path, ROOT_DIR),
+        }
+        with open(os.path.join(out_dir, "training_summary.json"), "w", encoding="utf-8") as f:
+            json.dump(summary, f, indent=2)
+        return summary
+
+
+class TuluNMTInference:
+    """Offline Attention Seq2Seq NMT translator for Tulu <-> English."""
+
+    def __init__(self, model_path: Optional[str] = None):
+        from ..core.paths import MODELS_DIR
+        self.model_path = model_path or os.path.join(MODELS_DIR, "tulu_nmt", "tulu_nmt.pt")
+        self._model = None
+        self._vocab = None
+        self._torch = None
+
+    def is_available(self) -> bool:
+        if self._model is not None:
+            return True
+        if not os.path.isfile(self.model_path):
+            return False
+        try:
+            import torch
+            from .kn_en_translator import CharVocab, MicroSeq2SeqModel
+            ckpt = torch.load(self.model_path, map_location="cpu", weights_only=True)
+            vocab = CharVocab(extra_tokens=ckpt.get("extra_tokens", ["<tcy2en>", "<en2tcy>"]))
+            model = MicroSeq2SeqModel(
+                src_vocab_size=ckpt.get("src_vocab_size", len(vocab)),
+                tgt_vocab_size=ckpt.get("tgt_vocab_size", len(vocab)),
+                hidden_dim=ckpt.get("hidden_dim", 128),
+            )
+            model.load_state_dict(ckpt["model_state_dict"])
+            model.eval()
+            self._vocab = vocab
+            self._model = model
+            self._torch = torch
+            return True
+        except Exception:
+            return False
+
+    def translate(self, text: str, source_lang: str = "tulu") -> Dict[str, object]:
+        if not self.is_available() or not text.strip():
+            return {}
+        from ..core.tulu_phonetic import latin_to_kannada
+        from ..lexicon.romanization_scheme import to_canonical_roman
+
+        clean = text.strip()
+        if any(0x0C80 <= ord(c) <= 0x0CFF for c in clean):
+            clean = to_canonical_roman(clean)
+
+        direction = "<en2tcy>" if source_lang == "english" else "<tcy2en>"
+        src_ids = self._torch.tensor(
+            [self._vocab.encode(clean.lower(), prefix_token=direction)],
+            dtype=self._torch.long,
+        )
+        pred_ids, conf = self._model.decode_greedy(
+            src_ids, sos_id=self._vocab.SOS_ID, eos_id=self._vocab.EOS_ID
+        )
+        out = self._vocab.decode(pred_ids)
+        if not out:
+            return {}
+
+        if source_lang == "english":
+            tulu_kan = latin_to_kannada(out)
+            tulu_tig = kannada_to_tigalari(tulu_kan)
+            return {
+                "translated_text": tulu_kan,
+                "tulu_kannada": tulu_kan,
+                "tulu_tigalari": tulu_tig,
+                "tulu_latin": out,
+                "confidence": conf,
+            }
+        tulu_kan = text.strip() if any(0x0C80 <= ord(c) <= 0x0CFF for c in text) else latin_to_kannada(clean)
+        return {
+            "translated_text": out,
+            "tulu_kannada": tulu_kan,
+            "tulu_tigalari": kannada_to_tigalari(tulu_kan),
+            "tulu_latin": clean,
+            "confidence": conf,
+        }

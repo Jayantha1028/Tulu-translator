@@ -119,9 +119,11 @@ A complete Python library, CLI, and Web Transliterator Application for the **Tul
 │       ├── real_speech_data/               # Standardized 16kHz mono audio (LanguagesHome + BoLI)
 │       ├── tulu_historical_gold_25k.csv    # 25,000 historical Tulu dictionary terms
 │       └── tulu_lexicon_1000.csv           # 1,000 benchmark Tulu vocabulary entries
-├── models/                                 # Trained Speech Model Checkpoints
+├── models/                                 # Trained Speech & Neural Model Checkpoints
 │   ├── tulu_phonetic_ctc/                  # Discrete 256-class Phonetic CTC (`tulu_phonetic_asr.pt`)
-│   └── tulu_whisper_lora/                  # Whisper-tiny PEFT LoRA adapter & training summary
+│   ├── tulu_whisper_lora/                  # Whisper-tiny PEFT LoRA adapter & training summary
+│   ├── kn_en_seq2seq/                      # Attention Seq2Seq KN-EN translator (`kn_en_seq2seq.pt`)
+│   └── tulu_nmt/                           # Offline Bidirectional Tulu <-> English NMT (`tulu_nmt.pt`)
 ├── docs/                                   # In-Depth Guides, Unicode 16.0 Spec & Architecture
 │   ├── TULU_MASTER_CORPUS_CREATION.md      # Detailed creation documentation for master corpus
 │   └── U11380.pdf                          # Official Unicode 16.0 Tulu-Tigalari Standard
@@ -134,10 +136,10 @@ A complete Python library, CLI, and Web Transliterator Application for the **Tul
 │   ├── harvest_languageshome_tulu_audio.py # Harvester for LanguagesHome native recordings
 │   ├── train_and_verify_asr.py             # Whisper-LoRA training & verification runner
 │   └── train_phonetic_asr.py               # Discrete Phonetic CTC ASR trainer
-├── tests/                                  # Complete unit test suite (18 test modules)
+├── tests/                                  # Complete unit test suite (19 test modules)
 ├── Modelfile.tulu                          # Zero-training Ollama Modelfile configuration
 ├── run_app.py                              # Launcher script for Web Studio (Port 9000)
-└── run_tests.py                            # Discovers and runs all 234 unit tests
+└── run_tests.py                            # Discovers and runs all 241 unit tests
 ```
 
 ---
@@ -283,6 +285,11 @@ This repository includes a curated authentic spoken Tulu audio collection of **2
   "
   # Transcribe with the lightweight Discrete 256-class Phonetic CTC backend
   python3 -m kannada_tigalari_converter.cli --transcribe datasets/subsets/real_speech_data/languageshome/langhome_009.wav --asr-backend phonetic
+
+  # Train offline KN-EN Seq2Seq, bidirectional Tulu NMT, or extract all local AATA PDFs
+  python3 -m kannada_tigalari_converter.cli --train-kn-en
+  python3 -m kannada_tigalari_converter.cli --train-nmt
+  python3 -m kannada_tigalari_converter.cli --ocr-all-local
   ```
 
 ---
@@ -290,7 +297,7 @@ This repository includes a curated authentic spoken Tulu audio collection of **2
 ### 8. Running Tests
 
 ```bash
-# Run the complete test suite (234 unit tests)
+# Run the complete test suite (241 unit tests)
 python3 run_tests.py
 ```
 

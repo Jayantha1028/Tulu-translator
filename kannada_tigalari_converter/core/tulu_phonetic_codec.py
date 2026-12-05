@@ -15,7 +15,7 @@ Architectural Principle:
                     (U+11380-U+113FF), Kannada script, or Roman ASCII for display.
 """
 
-from typing import Dict, List, Optional, Sequence, Union
+from typing import Any, Dict, List, Optional, Sequence, Union
 import unicodedata
 
 
@@ -122,6 +122,11 @@ class TuluSymbol:
     AVAGRAHA = 106           # ಽ (U+113B7)
     ZWNJ = 107               # \u200C Zero-Width Non-Joiner
     ZWJ = 108                # \u200D Zero-Width Joiner
+    GEMINATION_MARK = 109    # TULU-TIGALARI GEMINATION MARK (U+113D2)
+    PLUTA = 110              # TULU-TIGALARI SIGN PLUTA (U+113D3)
+    REPHA = 111              # TULU-TIGALARI REPHA (U+113D1)
+    OM_PUSHPIKA = 112        # TULU-TIGALARI SIGN OM PUSHPIKA (U+113D7)
+    SHRII_PUSHPIKA = 113     # TULU-TIGALARI SIGN SHRII PUSHPIKA (U+113D8)
 
     # ASCII Digits (120 - 129)
     DIGIT_0 = 120
@@ -387,6 +392,11 @@ TIGALARI_TO_CODE: Dict[str, int] = {
     '\U000113CF': TuluSymbol.VIRAMA,
     '\U000113D0': TuluSymbol.VIRAMA,       # Normalized to discrete VIRAMA internally
     '\U000113CB': TuluSymbol.TULU_HALF_U,  # KTSA U+113CB Tulu Half-U sign
+    '\U000113D1': TuluSymbol.REPHA,
+    '\U000113D2': TuluSymbol.GEMINATION_MARK,
+    '\U000113D3': TuluSymbol.PLUTA,
+    '\U000113D7': TuluSymbol.OM_PUSHPIKA,
+    '\U000113D8': TuluSymbol.SHRII_PUSHPIKA,
     '\u200C': TuluSymbol.ZWNJ,
     '\u200D': TuluSymbol.ZWJ,
 
@@ -511,6 +521,11 @@ CODE_TO_KANNADA: Dict[int, str] = {
     TuluSymbol.VIRAMA: '್',
     TuluSymbol.CONJOINER: '್',
     TuluSymbol.TULU_HALF_U: 'ು್',
+    TuluSymbol.GEMINATION_MARK: '್',
+    TuluSymbol.PLUTA: 'ಃ',
+    TuluSymbol.REPHA: 'ರ್',
+    TuluSymbol.OM_PUSHPIKA: 'ಓಂ',
+    TuluSymbol.SHRII_PUSHPIKA: 'ಶ್ರೀ',
     TuluSymbol.ZWNJ: '\u200C',
     TuluSymbol.ZWJ: '\u200D',
 
@@ -627,6 +642,11 @@ CODE_TO_TIGALARI: Dict[int, str] = {
     TuluSymbol.VIRAMA: '\U000113CE',
     TuluSymbol.CONJOINER: '\U000113D0',
     TuluSymbol.TULU_HALF_U: '\U000113CB',  # KTSA U+113CB Tulu Half-U sign
+    TuluSymbol.GEMINATION_MARK: '\U000113D2',
+    TuluSymbol.PLUTA: '\U000113D3',
+    TuluSymbol.REPHA: '\U000113D1',
+    TuluSymbol.OM_PUSHPIKA: '\U000113D7',
+    TuluSymbol.SHRII_PUSHPIKA: '\U000113D8',
     TuluSymbol.ZWNJ: '\u200C',
     TuluSymbol.ZWJ: '\u200D',
 
@@ -706,6 +726,11 @@ CODE_TO_ROMAN: Dict[int, str] = {
     TuluSymbol.VIRAMA: '', TuluSymbol.CONJOINER: '',
     TuluSymbol.ZWNJ: '', TuluSymbol.ZWJ: '',
     TuluSymbol.TULU_HALF_U: 'u*',
+    TuluSymbol.GEMINATION_MARK: '',
+    TuluSymbol.PLUTA: 'aaa',
+    TuluSymbol.REPHA: 'r',
+    TuluSymbol.OM_PUSHPIKA: 'OM',
+    TuluSymbol.SHRII_PUSHPIKA: 'shree',
     TuluSymbol.SPACE: ' ', TuluSymbol.NEWLINE: '\n',
     TuluSymbol.PUNCT_PERIOD: '.', TuluSymbol.PUNCT_COMMA: ',',
     TuluSymbol.PUNCT_EXCLAMATION: '!', TuluSymbol.PUNCT_QUESTION: '?',
@@ -731,6 +756,7 @@ _VOWEL_SUPPRESSORS = frozenset({
     *(range(30, 47)),
     TuluSymbol.VIRAMA,
     TuluSymbol.CONJOINER,
+    TuluSymbol.GEMINATION_MARK,
     TuluSymbol.TULU_HALF_U,
 })
 
@@ -889,6 +915,25 @@ class TuluPhoneticCodec:
     def to_bytes(cls, codes: List[int]) -> bytes:
         """Serializes custom IDs to a compact binary byte array (1 byte per symbol)."""
         return bytes(c & 0xFF for c in codes)
+
+    @classmethod
+    def encode_to_hex(cls, text: str) -> str:
+        """Encodes text directly into space-separated compact 1-byte hex tokens."""
+        return cls.to_bytes(cls.encode(text)).hex(" ")
+
+    @classmethod
+    def inspect_memory_stats(cls, text: str) -> Dict[str, Any]:
+        """Returns memory footprint, byte compression ratio, and symbol stats vs UTF-8."""
+        codes = cls.encode(text)
+        utf8_bytes = len(text.encode("utf-8"))
+        custom_bytes = len(codes)
+        ratio = round(utf8_bytes / custom_bytes, 2) if custom_bytes > 0 else 1.0
+        return {
+            "symbol_count": custom_bytes,
+            "custom_bytes": custom_bytes,
+            "utf8_bytes": utf8_bytes,
+            "compression_ratio_vs_utf8": ratio,
+        }
 
     @classmethod
     def from_bytes(cls, data: bytes) -> List[int]:

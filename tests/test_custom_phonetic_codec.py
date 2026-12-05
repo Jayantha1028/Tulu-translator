@@ -213,6 +213,32 @@ class TestTuluPhoneticCodec(unittest.TestCase):
         rt_kn = tigalari_to_kannada(trans_tig)
         self.assertEqual(rt_kn, kannada_digits)
 
+    def test_unicode_16_repha_gemination_pluta_and_font_cmap(self):
+        """Verify Unicode 16.0 extensions (Repha, Gemination, Pluta, Pushpika) and patched font cmap."""
+        for sym, cp_char in (
+            (TuluSymbol.REPHA, "\U000113D1"),
+            (TuluSymbol.GEMINATION_MARK, "\U000113D2"),
+            (TuluSymbol.PLUTA, "\U000113D3"),
+            (TuluSymbol.OM_PUSHPIKA, "\U000113D7"),
+            (TuluSymbol.SHRII_PUSHPIKA, "\U000113D8"),
+        ):
+            codes = TuluPhoneticCodec.encode(cp_char)
+            self.assertEqual(codes, [sym])
+            self.assertEqual(TuluPhoneticCodec.decode(codes, "tigalari"), cp_char)
+
+        font_path = os.path.join(
+            os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+            "web", "fonts", "Mallige_Unicode_v2.ttf",
+        )
+        if os.path.isfile(font_path):
+            try:
+                from fontTools.ttLib import TTFont
+                cmap = TTFont(font_path).getBestCmap()
+                for required_cp in (0x113CB, 0x113D2, 0x113D3, 0x113FA, 0x113FB, *range(0x113F0, 0x113FA)):
+                    self.assertIn(required_cp, cmap, f"U+{required_cp:04X} missing in patched font cmap")
+            except ImportError:
+                pass
+
 
 if __name__ == "__main__":
     unittest.main()

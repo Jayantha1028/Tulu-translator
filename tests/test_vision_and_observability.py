@@ -118,6 +118,26 @@ class TestVisionOCRAndEntities(unittest.TestCase):
         self.assertIn("entities", res)
         self.assertIn("translations", res)
 
+    def test_tigalari_ttf_glyph_ocr(self):
+        import os
+        from PIL import ImageFont
+        from kannada_tigalari_converter.vision.tulu_ocr_service import extract_tigalari_from_image
+
+        font_path = os.path.join(
+            os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+            "web", "fonts", "Mallige_Unicode_v2.ttf",
+        )
+        if not os.path.isfile(font_path):
+            self.skipTest("Mallige_Unicode_v2.ttf missing")
+        font = ImageFont.truetype(font_path, 48)
+        img = Image.new("L", (340, 100), 255)
+        draw = ImageDraw.Draw(img)
+        draw.text((24, 20), "\U00011380 \U00011392 \U000113B1", font=font, fill=0)
+        recognized = extract_tigalari_from_image(img)
+        self.assertIn("\U00011380", recognized)
+        self.assertIn("\U00011392", recognized)
+        self.assertIn("\U000113B1", recognized)
+
 
 class TestStrokeRecognizer(unittest.TestCase):
     def setUp(self):
@@ -140,6 +160,19 @@ class TestStrokeRecognizer(unittest.TestCase):
         res = self.recognizer.recognize(vert_stroke)
         self.assertTrue(res["matched"])
         self.assertEqual(res["symbol"], "1")
+        self.assertIn("candidates", res)
+        self.assertGreaterEqual(len(res["candidates"]), 1)
+
+    def test_dtw_custom_template_registration(self):
+        zig = [
+            [{"x": 0.0, "y": 0.0}, {"x": 50.0, "y": 50.0}, {"x": 10.0, "y": 100.0}],
+            [{"x": 55.0, "y": 0.0}, {"x": 55.0, "y": 100.0}],
+        ]
+        self.recognizer.register_template("ಆ", zig)
+        res = self.recognizer.recognize(zig)
+        self.assertTrue(res["matched"])
+        self.assertEqual(res["symbol"], "ಆ")
+        self.assertEqual(res["tigalari"], "\U00011381")
 
 
 if __name__ == "__main__":

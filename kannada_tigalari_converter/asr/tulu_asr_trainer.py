@@ -510,10 +510,11 @@ class TuluASRTrainer:
                 input_features = batch["input_features"].to(self.device)
                 labels = batch["labels"].to(self.device)
 
-                # Generate transcriptions with greedy search
+                # Generate transcriptions with greedy search (use_cache=False for PEFT + Transformers 5.x compatibility)
                 predicted_ids = self.model.generate(
                     input_features,
                     max_new_tokens=128,
+                    use_cache=False,
                 )
                 pred_texts = self.processor.batch_decode(predicted_ids, skip_special_tokens=True)
 

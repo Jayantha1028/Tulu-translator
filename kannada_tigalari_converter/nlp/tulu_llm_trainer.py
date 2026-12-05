@@ -32,7 +32,7 @@ for p in (ROOT_DIR, PARENT_DIR):
         sys.path.insert(0, p)
 
 
-from ..core.paths import resolve_dataset_path
+from ..core.paths import MODELS_DIR, resolve_dataset_path
 
 
 class TuluLLMTrainer:
@@ -41,12 +41,12 @@ class TuluLLMTrainer:
     def __init__(
         self,
         base_model_name: str = "Qwen/Qwen2.5-0.5B-Instruct",
-        output_dir: str = "lora_weights",
+        output_dir: Optional[str] = None,
         max_seq_len: int = 128,
         device: Optional[str] = None,
     ):
         self.base_model_name = base_model_name
-        self.output_dir = output_dir
+        self.output_dir = output_dir or os.path.join(MODELS_DIR, "tulu_llm_lora")
         self.max_seq_len = max_seq_len
 
         # Auto-detect optimal lightweight device
@@ -156,10 +156,10 @@ class TuluLLMTrainer:
         if tokenizer.pad_token is None:
             tokenizer.pad_token = tokenizer.eos_token
 
-        # Load model with float16 / bfloat16 for low memory
+        # Load model with float16 for GPU/MPS or float32 on CPU
         model = AutoModelForCausalLM.from_pretrained(
             self.base_model_name,
-            torch_dtype=torch.float16 if self.device != "cpu" else torch.float32,
+            dtype=torch.float16 if self.device != "cpu" else torch.float32,
             trust_remote_code=True,
             low_cpu_mem_usage=True,
         ).to(self.device)

@@ -140,6 +140,23 @@ class TestAataAndNMT(unittest.TestCase):
             self.assertTrue(os.path.isfile(resolved))
             self.assertEqual(os.path.abspath(local_sample), resolved)
 
+    def test_neural_nmt_pair_collection_and_seq2seq(self):
+        from kannada_tigalari_converter.nlp.tulu_nmt_pipeline import TuluNMTTrainer
+        from kannada_tigalari_converter.nlp.kn_en_translator import CharVocab, MicroSeq2SeqModel
+        pairs = TuluNMTTrainer.collect_training_pairs(max_ssot_samples=50)
+        self.assertGreaterEqual(len(pairs), 500)
+        vocab = CharVocab(extra_tokens=["<tcy2en>", "<en2tcy>"])
+        encoded = vocab.encode("solmelu", prefix_token="<tcy2en>")
+        self.assertEqual(vocab.decode(encoded), "solmelu")
+        try:
+            import torch
+            model = MicroSeq2SeqModel(len(vocab), len(vocab), hidden_dim=32)
+            pred, conf = model.decode_greedy(torch.tensor([encoded], dtype=torch.long), max_len=10)
+            self.assertIsInstance(pred, list)
+            self.assertGreaterEqual(conf, 0.0)
+        except ImportError:
+            pass
+
 
 if __name__ == "__main__":
     unittest.main()
