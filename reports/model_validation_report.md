@@ -1,6 +1,6 @@
 # Tulu Model Validation & Regression Report
 
-- **Generated At**: `2026-12-09T20:15:56Z`
+- **Generated At**: `2026-12-09T21:34:31Z`
 - **Model Maturity Verdict**: `EXPERIMENTAL_ALPHA` (experimental research models — NOT production-ready until external held-out datasets and human review meet target thresholds)
 - **Bootstrap Resamples**: `1000` (`95% CI`, fixed seed `42`)
 

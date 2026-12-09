@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-09T20:15:56Z",
+  "generated_at": "2026-12-09T21:34:31Z",
   "seed": 42,
   "bootstrap_resamples": 1000,
   "readiness_verdict": "EXPERIMENTAL_ALPHA",
@@ -279,6 +279,7 @@
       "total_items": 12,
       "reviewed_count": 0,
       "pending_count": 12,
+      "stale_invalidated_count": 0,
       "status": "PENDING_NATIVE_SPEAKER_LISTENING_TEST",
       "mean_mos_naturalness_1_to_5": null,
       "mean_intelligibility_1_to_5": null,
@@ -347,6 +348,7 @@
     "total_items": 55,
     "reviewed_count": 0,
     "pending_count": 55,
+    "stale_invalidated_count": 0,
     "status": "PENDING_NATIVE_SPEAKER_REVIEW",
     "mean_adequacy_1_to_5": null,
     "mean_fluency_1_to_5": null,

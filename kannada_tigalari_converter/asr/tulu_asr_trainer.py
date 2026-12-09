@@ -65,6 +65,7 @@ from ..core.paths import ROOT_DIR, DATASETS_DIR, MODELS_DIR, resolve_dataset_pat
 from .tulu_audio_pipeline import (
     AudioPreprocessor,
     SyntheticTuluAudioGenerator,
+    partition_real_speech_manifest,
 )
 
 
@@ -221,59 +222,50 @@ class TuluASRTrainer:
         val_split: float = 0.1,
         use_real_speech: bool = True,
         allow_synthetic_fallback: bool = False,
+        manifest_path: Optional[str] = None,
+        seed: int = 42,
     ) -> Tuple[TuluSpeechDataset, TuluSpeechDataset]:
         """
         Gathers sentences from authentic real speech recordings or corpus and creates
-        training and validation sets. Prioritizes real speech audio if use_real_speech=True.
+        strictly disjoint training and held-out validation sets using the canonical shared
+        `partition_real_speech_manifest` split so evaluation clips never leak into training.
         """
         audio_cache_dir = os.path.join(ROOT_DIR, "datasets", "paired_speech_data")
         os.makedirs(audio_cache_dir, exist_ok=True)
 
-        samples = []
+        train_samples: List[Dict[str, Any]] = []
+        val_samples: List[Dict[str, Any]] = []
 
-        # 1. Prioritize authentic real-world spoken Tulu audio from manifest
+        # 1. Partition full authentic real-world spoken Tulu audio manifest ONCE before subsampling
         if use_real_speech:
-            manifest_candidates = [
-                os.path.join(ROOT_DIR, "datasets", "subsets", "real_speech_manifest.csv"),
-                os.path.join(ROOT_DIR, "datasets", "real_speech_manifest.csv"),
-            ]
-            for manifest_path in manifest_candidates:
-                if os.path.isfile(manifest_path):
-                    import csv
-                    with open(manifest_path, "r", encoding="utf-8") as f:
-                        reader = csv.DictReader(f)
-                        for row in reader:
-                            if len(samples) >= num_samples:
-                                break
-                            raw_audio_path = row.get("audio_path", "")
-                            audio_full_path = raw_audio_path if os.path.isabs(raw_audio_path) else os.path.join(ROOT_DIR, raw_audio_path)
-                            dur = float(row.get("duration_sec", 1.0))
-                            if dur < 0.3:
-                                continue
-                            if os.path.isfile(audio_full_path):
-                                kn = (row.get("tulu_kannada") or "").strip()
-                                rom = (row.get("tulu_latin") or "").strip()
-                                if not rom and kn:
-                                    from kannada_tigalari_converter.lexicon.romanization_scheme import to_canonical_roman
-                                    rom = to_canonical_roman(kn)
-                                samples.append({
-                                    "id": row.get("audio_id", f"real_{len(samples)}"),
-                                    "text_kannada": kn,
-                                    "text_romanized": rom,
-                                    "text_tigalari": row.get("tulu_tigalari", ""),
-                                    "english_translation": row.get("english_translation", ""),
-                                    "audio_path": audio_full_path,
-                                    "source": row.get("source", "real_speech_manifest"),
-                                })
-                    if samples:
-                        print(f"[Tulu Trainer] Loaded {len(samples)} authentic spoken Tulu audio recordings from {os.path.basename(manifest_path)}.")
-                        break
+            try:
+                canonical_train, canonical_holdout = partition_real_speech_manifest(
+                    manifest_path=manifest_path,
+                    val_split=0.1,
+                    seed=seed,
+                    min_duration_sec=0.3,
+                )
+                target_val = min(len(canonical_holdout), max(1, int(round(num_samples * val_split)))) if canonical_holdout else 0
+                target_train = max(1, num_samples - target_val)
+                train_samples = [dict(r) for r in canonical_train[:min(len(canonical_train), target_train)]]
+                val_samples = [dict(r) for r in canonical_holdout[:target_val]]
+                if train_samples or val_samples:
+                    print(
+                        f"[Tulu Trainer] Partitioned real speech via canonical split: "
+                        f"{len(train_samples)} train, {len(val_samples)} held-out val."
+                    )
+            except FileNotFoundError:
+                pass
 
-        # 2. If allow_synthetic_fallback is True and more samples needed:
-        if allow_synthetic_fallback and len(samples) < num_samples:
+        # 2. If allow_synthetic_fallback is True and additional training samples are needed:
+        #    add synthetic items ONLY to train_samples (and val_samples only if no real holdout exists).
+        target_total_train = max(1, num_samples - len(val_samples)) if use_real_speech else max(1, int(num_samples * (1.0 - val_split)))
+        if allow_synthetic_fallback and len(train_samples) < target_total_train:
+            synth_pool: List[Dict[str, Any]] = []
             from kannada_tigalari_converter.lexicon.words_dataset_1000 import WORDS_DATASET_1000
+            needed = (num_samples - len(train_samples) - len(val_samples)) if not val_samples else (target_total_train - len(train_samples))
             for idx, item in enumerate(WORDS_DATASET_1000):
-                if len(samples) >= num_samples:
+                if len(synth_pool) >= needed:
                     break
                 kn = item["kannada"].strip()
                 if not kn:
@@ -281,14 +273,14 @@ class TuluASRTrainer:
                 wav_name = f"sample_{idx:05d}.wav"
                 wav_path = os.path.join(audio_cache_dir, wav_name)
                 rom = item.get("tulu_romanized", item.get("latin_phonetic", ""))
-                samples.append({
+                synth_pool.append({
                     "id": str(idx),
                     "text_kannada": kn,
                     "text_romanized": rom,
                     "audio_path": wav_path,
                 })
 
-            if len(samples) < num_samples:
+            if len(synth_pool) < needed:
                 master_csv = resolve_dataset_path("tulu_master_corpus_romanized.csv", prefer_subsets=True)
                 if not os.path.isfile(master_csv):
                     master_csv = resolve_dataset_path("tulu_master_consolidated_corpus.csv")
@@ -296,8 +288,8 @@ class TuluASRTrainer:
                     import csv
                     with open(master_csv, "r", encoding="utf-8") as f:
                         reader = csv.DictReader(f)
-                        for idx, row in enumerate(reader, start=len(samples)):
-                            if len(samples) >= num_samples:
+                        for idx, row in enumerate(reader, start=len(synth_pool)):
+                            if len(synth_pool) >= needed:
                                 break
                             kn = (row.get("tulu_kannada_raw") or row.get("tulu_kannada") or row.get("kannada") or "").strip()
                             rom = (row.get("tulu_romanized") or "").strip()
@@ -307,7 +299,7 @@ class TuluASRTrainer:
                             if 3 <= len(kn) <= 60:
                                 wav_name = f"master_{idx:05d}.wav"
                                 wav_path = os.path.join(audio_cache_dir, wav_name)
-                                samples.append({
+                                synth_pool.append({
                                     "id": str(idx),
                                     "text_kannada": kn,
                                     "text_romanized": rom,
@@ -315,7 +307,7 @@ class TuluASRTrainer:
                                 })
 
             # Parallel pre-synthesis of missing audio samples
-            missing = [s for s in samples if not os.path.isfile(s["audio_path"])]
+            missing = [s for s in synth_pool if not os.path.isfile(s["audio_path"])]
             if missing:
                 workers = 2 if getattr(self, "low_power", False) else 4
                 print(f"[Tulu Trainer] Synthesizing {len(missing)} missing audio samples ({workers} workers, thermal-optimized)...")
@@ -328,17 +320,22 @@ class TuluASRTrainer:
 
                 with ThreadPoolExecutor(max_workers=workers) as pool:
                     list(pool.map(_synth, missing))
-                print(f"[Tulu Trainer] Audio pre-synthesis complete ({len(samples)} total audio clips ready).")
+                print(f"[Tulu Trainer] Audio pre-synthesis complete ({len(synth_pool)} synthetic clips ready).")
 
-        print(f"[Tulu Trainer] Prepared {len(samples)} paired speech samples.")
+            if not val_samples:
+                rng_synth = random.Random(seed)
+                rng_synth.shuffle(synth_pool)
+                split_idx = max(1, int(len(synth_pool) * (1.0 - val_split)))
+                train_samples.extend(synth_pool[:split_idx])
+                val_samples = synth_pool[split_idx:] if split_idx < len(synth_pool) else synth_pool[:1]
+            else:
+                train_samples.extend(synth_pool)
 
-        random.seed(42)
-        random.shuffle(samples)
+        # Deterministically shuffle ONLY within train_samples (never across train/val boundary)
+        rng_train = random.Random(seed)
+        rng_train.shuffle(train_samples)
 
-        split_idx = max(1, int(len(samples) * (1.0 - val_split)))
-        train_samples = samples[:split_idx]
-        val_samples = samples[split_idx:] if split_idx < len(samples) else samples[:max(1, len(samples) // 5)]
-
+        print(f"[Tulu Trainer] Prepared {len(train_samples)} train and {len(val_samples)} held-out validation samples.")
         train_ds = TuluSpeechDataset(train_samples, self.processor, cache_dir=audio_cache_dir)
         val_ds = TuluSpeechDataset(val_samples, self.processor, cache_dir=audio_cache_dir)
         return train_ds, val_ds

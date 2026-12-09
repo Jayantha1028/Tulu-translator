@@ -153,8 +153,55 @@ class TestModelValidationAndRegression(unittest.TestCase):
             s2 = sync_human_review_sheet(rows, sheet_path=sheet)
             self.assertEqual(s2["reviewed_count"], 1)
             self.assertEqual(s2["pending_count"], 1)
+            self.assertEqual(s2["stale_invalidated_count"], 0)
             self.assertEqual(s2["mean_adequacy_1_to_5"], 5.0)
             self.assertEqual(s2["status"], "PENDING_NATIVE_SPEAKER_REVIEW")
+
+            # Simulate retrained model producing a DIFFERENT hypothesis for rows[0]
+            changed_rows = [dict(rows[0]), dict(rows[1])]
+            changed_rows[0]["hypothesis_text"] = "yaan illag barpe"
+            changed_rows[0]["primary_metric"] = "WER=0.333"
+            s3 = sync_human_review_sheet(changed_rows, sheet_path=sheet)
+            self.assertEqual(s3["stale_invalidated_count"], 1)
+            self.assertEqual(s3["reviewed_count"], 0)
+            self.assertEqual(s3["pending_count"], 2)
+            self.assertIsNone(s3["mean_adequacy_1_to_5"])
+            self.assertEqual(s3["status"], "PENDING_NATIVE_SPEAKER_REVIEW")
+
+            with open(sheet, "r", encoding="utf-8") as f:
+                reloaded = list(csv.DictReader(f))
+            self.assertEqual(reloaded[0]["hypothesis_text"], "yaan illag barpe")
+            self.assertEqual(reloaded[0]["adequacy_1_to_5"], "")
+            self.assertEqual(reloaded[0]["reviewer_id"], "")
+            self.assertEqual(reloaded[0]["review_status"], "PENDING_HUMAN_REVIEW")
+            self.assertIn("Invalidated stale review", reloaded[0]["reviewer_notes"])
+
+    def test_asr_holdout_isolated_across_whisper_and_phonetic_trainers(self):
+        from kannada_tigalari_converter.asr.tulu_asr_trainer import TuluASRTrainer
+        from kannada_tigalari_converter.asr.tulu_phonetic_asr import TuluPhoneticASRTrainer
+
+        paths = build_regression_sets(force=True, seed=42)
+        with open(paths["asr_holdout"], "r", encoding="utf-8") as f:
+            holdout_rows = list(csv.DictReader(f))
+        holdout_paths = {os.path.normpath(os.path.abspath(os.path.join(ROOT_DIR, r["audio_path"]))) for r in holdout_rows}
+        self.assertGreaterEqual(len(holdout_paths), 20)
+
+        whisper_trainer = TuluASRTrainer()
+        for num_samples, val_split in ((50, 0.2), (100, 0.1), (289, 0.1)):
+            train_ds, val_ds = whisper_trainer.prepare_dataset(
+                num_samples=num_samples, val_split=val_split, use_real_speech=True, allow_synthetic_fallback=False
+            )
+            tr_paths = {os.path.normpath(os.path.abspath(s["audio_path"])) for s in train_ds.samples}
+            va_paths = {os.path.normpath(os.path.abspath(s["audio_path"])) for s in val_ds.samples}
+            self.assertEqual(tr_paths & holdout_paths, set(), f"Leakage for num_samples={num_samples}")
+            self.assertTrue(va_paths.issubset(holdout_paths))
+
+        phon_trainer = TuluPhoneticASRTrainer()
+        p_train, p_val = phon_trainer.partition_manifest(val_split=0.1, seed=42)
+        p_train_paths = {os.path.normpath(os.path.abspath(s["audio_path"])) for s in p_train}
+        p_val_paths = {os.path.normpath(os.path.abspath(s["audio_path"])) for s in p_val}
+        self.assertEqual(p_train_paths & holdout_paths, set())
+        self.assertTrue(p_val_paths.issubset(holdout_paths))
 
     def test_tts_signal_sanity_and_native_listening_protocol(self):
         from kannada_tigalari_converter.evaluation import evaluate_tts_regression
@@ -219,9 +266,20 @@ class TestModelValidationAndRegression(unittest.TestCase):
             s2 = sync_tts_human_eval_sheet(rows, sheet_path=sheet)
             self.assertEqual(s2["reviewed_count"], 1)
             self.assertEqual(s2["pending_count"], 1)
+            self.assertEqual(s2["stale_invalidated_count"], 0)
             self.assertEqual(s2["mean_mos_naturalness_1_to_5"], 3.0)
             self.assertEqual(s2["mean_tulu_phoneme_accuracy_1_to_5"], 4.0)
             self.assertEqual(s2["status"], "PENDING_NATIVE_SPEAKER_LISTENING_TEST")
+
+            # Changing TTS synthesized acoustics invalidates stale MOS ratings
+            changed_tts = [dict(rows[0]), dict(rows[1])]
+            changed_tts[0]["spectral_centroid_hz"] = 2810.5
+            s3 = sync_tts_human_eval_sheet(changed_tts, sheet_path=sheet)
+            self.assertEqual(s3["stale_invalidated_count"], 1)
+            self.assertEqual(s3["reviewed_count"], 0)
+            self.assertEqual(s3["pending_count"], 2)
+            self.assertIsNone(s3["mean_mos_naturalness_1_to_5"])
+            self.assertEqual(s3["status"], "PENDING_NATIVE_SPEAKER_LISTENING_TEST")
 
     def test_measured_roundtrip_coverage_reports_unmapped_codepoints(self):
         from kannada_tigalari_converter.benchmark import TuluBenchmarkSuite

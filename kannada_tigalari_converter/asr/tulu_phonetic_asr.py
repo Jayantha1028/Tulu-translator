@@ -66,7 +66,7 @@ from ..core.tulu_phonetic_codec import (
     decode_from_custom_code,
     encode_to_custom_code,
 )
-from .tulu_audio_pipeline import AudioPreprocessor
+from .tulu_audio_pipeline import AudioPreprocessor, partition_real_speech_manifest
 
 
 def _levenshtein(seq_a: List[Any], seq_b: List[Any]) -> int:
@@ -391,47 +391,52 @@ class TuluPhoneticASRTrainer:
                 return "cuda"
         return "cpu"
 
+    @staticmethod
+    def _filter_ctc_records(records: List[Dict[str, Any]]) -> Tuple[List[Dict[str, Any]], int]:
+        """Filter unalignable ultra-short clips without altering canonical train/holdout split indices."""
+        valid: List[Dict[str, Any]] = []
+        skipped = 0
+        for row in records:
+            kn = (row.get("tulu_kannada") or "").strip()
+            lat = (row.get("tulu_latin") or "").strip()
+            dur = float(row.get("duration_sec", 0.0) or 0.0)
+            est_frames = int(dur * 100 / 4)
+            tgt_len = len(encode_to_custom_code(kn or lat))
+            if dur < 0.15 or (est_frames > 0 and est_frames < tgt_len):
+                skipped += 1
+                continue
+            valid.append({
+                "audio_id": row.get("audio_id", ""),
+                "audio_path": row["audio_path"],
+                "tulu_kannada": kn,
+                "tulu_latin": lat,
+                "english_translation": (row.get("english_translation") or "").strip(),
+            })
+        return valid, skipped
+
+    def partition_manifest(
+        self, manifest_path: Optional[str] = None, val_split: float = 0.1, seed: int = 42
+    ) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
+        """Partition `real_speech_manifest.csv` using the shared ASR split, then filter CTC alignability per split."""
+        train_pool, holdout_pool = partition_real_speech_manifest(
+            manifest_path=manifest_path,
+            val_split=val_split,
+            seed=seed,
+            min_duration_sec=0.3,
+        )
+        train_records, skipped_train = self._filter_ctc_records(train_pool)
+        val_records, skipped_val = self._filter_ctc_records(holdout_pool)
+        if skipped_train or skipped_val:
+            print(
+                f"[Phonetic ASR] Filtered {skipped_train} train / {skipped_val} val unalignable clips "
+                f"after canonical split."
+            )
+        return train_records, val_records
+
     def load_manifest(self, manifest_path: Optional[str] = None) -> List[Dict[str, Any]]:
         """Loads valid audio recordings from real_speech_manifest.csv, skipping corrupt tiny clips."""
-        if not manifest_path:
-            manifest_candidates = [
-                os.path.join(ROOT_DIR, "datasets", "subsets", "real_speech_manifest.csv"),
-                os.path.join(ROOT_DIR, "datasets", "real_speech_manifest.csv"),
-            ]
-            for c in manifest_candidates:
-                if os.path.isfile(c):
-                    manifest_path = c
-                    break
-
-        if not manifest_path or not os.path.isfile(manifest_path):
-            raise FileNotFoundError("Could not find real_speech_manifest.csv")
-
-        import csv
-        valid_records = []
-        skipped_corrupt = 0
-        with open(manifest_path, "r", encoding="utf-8") as f:
-            for row in csv.DictReader(f):
-                raw_path = row.get("audio_path", "")
-                full_path = raw_path if os.path.isabs(raw_path) else os.path.join(ROOT_DIR, raw_path)
-                if not os.path.isfile(full_path):
-                    continue
-                kn = row.get("tulu_kannada", "").strip()
-                lat = row.get("tulu_latin", "").strip()
-                dur = float(row.get("duration_sec", 0.0) or 0.0)
-                est_frames = int(dur * 100 / 4)
-                tgt_len = len(encode_to_custom_code(kn or lat))
-                if dur < 0.15 or (est_frames > 0 and est_frames < tgt_len):
-                    skipped_corrupt += 1
-                    continue
-                valid_records.append({
-                    "audio_path": full_path,
-                    "tulu_kannada": kn,
-                    "tulu_latin": lat,
-                    "english_translation": row.get("english_translation", "").strip(),
-                })
-        if skipped_corrupt:
-            print(f"[Phonetic ASR] Filtered {skipped_corrupt} unalignable (<0.15s) clips before CTC training.")
-        return valid_records
+        train_records, val_records = self.partition_manifest(manifest_path=manifest_path)
+        return train_records + val_records
 
     def _evaluate_loader(self, val_loader: "DataLoader", ctc_loss_fn: Any) -> Tuple[float, float, float]:
         """Compute validation CTC loss, Symbol Error Rate (SER), and Word Error Rate (WER)."""
@@ -482,17 +487,14 @@ class TuluPhoneticASRTrainer:
         if torch is None:
             raise RuntimeError("PyTorch is required for training.")
 
-        records = self.load_manifest()
-        if not records:
+        train_records, val_records = self.partition_manifest(val_split=val_split, seed=42)
+        if not train_records:
             raise RuntimeError("No valid audio samples found to train on.")
 
-        print(f"[Phonetic ASR] Training on {len(records)} authentic Tulu speech samples ({epochs} epochs, device='{self.device}')...")
-        random.seed(42)
-        shuffled = list(records)
-        random.shuffle(shuffled)
-        split_idx = max(1, int(len(shuffled) * (1.0 - val_split)))
-        train_records = shuffled[:split_idx]
-        val_records = shuffled[split_idx:]
+        print(
+            f"[Phonetic ASR] Training on {len(train_records)} train / {len(val_records)} held-out Tulu clips "
+            f"({epochs} epochs, device='{self.device}')..."
+        )
 
         train_ds = TuluPhoneticDataset(train_records, augment=True)
         val_ds = TuluPhoneticDataset(val_records, augment=False)
@@ -579,7 +581,7 @@ class TuluPhoneticASRTrainer:
             "best_val_ser": round(best_ser, 4),
             "best_val_wer": round(best_wer, 4),
             "device": self.device,
-            "num_samples": len(records),
+            "num_samples": len(train_records) + len(val_records),
             "model_architecture": "Residual 1D-CNN + LayerNorm + 3-Layer BiGRU + CTC + SpecAugment (256 classes)",
             "output_dir": os.path.relpath(self.output_dir, ROOT_DIR),
         }

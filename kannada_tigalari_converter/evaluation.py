@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import base64
 import csv
+import hashlib
 import io
 import json
 import math
@@ -177,24 +178,15 @@ def build_regression_sets(force: bool = False, seed: int = 42) -> Dict[str, str]
     os.makedirs(REGRESSION_DIR, exist_ok=True)
     paths: Dict[str, str] = {}
 
-    # 1. ASR Holdout Regression Set (matching TuluPhoneticASRTrainer & TuluASRTrainer split)
+    # 1. ASR Holdout Regression Set (via single canonical shared ASR partition)
     asr_path = os.path.join(REGRESSION_DIR, "asr_holdout_regression.csv")
     if force or not os.path.isfile(asr_path):
-        manifest_path = resolve_dataset_path("real_speech_manifest.csv", prefer_subsets=True)
-        eligible: List[Dict[str, str]] = []
-        if os.path.isfile(manifest_path):
-            with open(manifest_path, "r", encoding="utf-8") as f:
-                for row in csv.DictReader(f):
-                    raw_audio = row.get("audio_path", "")
-                    full_audio = raw_audio if os.path.isabs(raw_audio) else os.path.join(ROOT_DIR, raw_audio)
-                    dur = float(row.get("duration_sec", 0.0) or 0.0)
-                    if os.path.isfile(full_audio) and dur >= 0.3:
-                        eligible.append(row)
-        rng = random.Random(seed)
-        shuffled = list(eligible)
-        rng.shuffle(shuffled)
-        val_start = max(1, int(len(shuffled) * 0.9))
-        holdout_rows = shuffled[val_start:] if eligible else []
+        from .asr.tulu_audio_pipeline import partition_real_speech_manifest
+
+        try:
+            _, holdout_rows = partition_real_speech_manifest(val_split=0.1, seed=seed, min_duration_sec=0.3)
+        except FileNotFoundError:
+            holdout_rows = []
         fieldnames = [
             "sample_id", "audio_path", "duration_sec",
             "tulu_kannada", "tulu_tigalari", "tulu_latin", "english_translation", "source",
@@ -205,7 +197,7 @@ def build_regression_sets(force: bool = False, seed: int = 42) -> Dict[str, str]
             for r in holdout_rows:
                 writer.writerow({
                     "sample_id": r.get("audio_id", ""),
-                    "audio_path": r.get("audio_path", ""),
+                    "audio_path": r.get("raw_audio_path") or r.get("audio_path", ""),
                     "duration_sec": r.get("duration_sec", ""),
                     "tulu_kannada": r.get("tulu_kannada", ""),
                     "tulu_tigalari": r.get("tulu_tigalari", ""),
@@ -510,16 +502,23 @@ def _evaluate_asr_regression(
     return summary, review_rows
 
 
+def _review_content_hash(parts: Sequence[Any]) -> str:
+    """Compute a stable SHA-256 content fingerprint so changed model outputs invalidate stale human scores."""
+    joined = "||".join(str(p if p is not None else "").strip() for p in parts)
+    return hashlib.sha256(joined.encode("utf-8")).hexdigest()[:16]
+
+
 def sync_human_review_sheet(review_rows: List[Dict[str, Any]], sheet_path: Optional[str] = None) -> Dict[str, Any]:
     """
-    Create or refresh `human_review_sheet.csv` while preserving any completed native-speaker
-    reviews. Never fabricates ratings: unreviewed items stay explicitly `PENDING_HUMAN_REVIEW`.
+    Create or refresh `human_review_sheet.csv` while preserving completed native-speaker
+    reviews ONLY when `(model_id, sample_id)` and the output/reference `content_hash`
+    still match. Changed hypotheses invalidate stale ratings and require re-review.
     """
     target_path = sheet_path or os.path.join(REGRESSION_DIR, "human_review_sheet.csv")
     os.makedirs(os.path.dirname(target_path), exist_ok=True)
     fieldnames = [
         "model_id", "domain", "split_name", "sample_id", "source_text",
-        "reference_text", "hypothesis_text", "primary_metric", "secondary_metric",
+        "reference_text", "hypothesis_text", "content_hash", "primary_metric", "secondary_metric",
         "adequacy_1_to_5", "fluency_1_to_5", "script_accuracy_1_to_5",
         "reviewer_id", "review_status", "reviewer_notes",
     ]
@@ -533,14 +532,66 @@ def sync_human_review_sheet(review_rows: List[Dict[str, Any]], sheet_path: Optio
                     existing_reviews[(row["model_id"], row["sample_id"])] = row
 
     merged: List[Dict[str, str]] = []
+    stale_invalidated_count = 0
     for row in review_rows:
-        key = (row["model_id"], row["sample_id"])
+        fp = _review_content_hash([
+            row.get("model_id", ""),
+            row.get("domain", ""),
+            row.get("split_name", ""),
+            row.get("sample_id", ""),
+            row.get("source_text", ""),
+            row.get("reference_text", ""),
+            row.get("hypothesis_text", ""),
+        ])
+        key = (str(row["model_id"]), str(row["sample_id"]))
         prev = existing_reviews.get(key)
+        base_fields = {
+            "model_id": str(row.get("model_id", "")),
+            "domain": str(row.get("domain", "")),
+            "split_name": str(row.get("split_name", "")),
+            "sample_id": str(row.get("sample_id", "")),
+            "source_text": str(row.get("source_text", "")),
+            "reference_text": str(row.get("reference_text", "")),
+            "hypothesis_text": str(row.get("hypothesis_text", "")),
+            "content_hash": fp,
+            "primary_metric": str(row.get("primary_metric", "")),
+            "secondary_metric": str(row.get("secondary_metric", "")),
+        }
         if prev:
-            merged.append(prev)
+            prev_fp = (prev.get("content_hash") or "").strip() or _review_content_hash([
+                prev.get("model_id", ""),
+                prev.get("domain", ""),
+                prev.get("split_name", ""),
+                prev.get("sample_id", ""),
+                prev.get("source_text", ""),
+                prev.get("reference_text", ""),
+                prev.get("hypothesis_text", ""),
+            ])
+            if prev_fp == fp:
+                merged.append({
+                    **base_fields,
+                    "adequacy_1_to_5": str(prev.get("adequacy_1_to_5", "")),
+                    "fluency_1_to_5": str(prev.get("fluency_1_to_5", "")),
+                    "script_accuracy_1_to_5": str(prev.get("script_accuracy_1_to_5", "")),
+                    "reviewer_id": str(prev.get("reviewer_id", "")),
+                    "review_status": str(prev.get("review_status", "")),
+                    "reviewer_notes": str(prev.get("reviewer_notes", "")),
+                })
+                continue
+
+            stale_invalidated_count += 1
+            merged.append({
+                **base_fields,
+                "adequacy_1_to_5": "",
+                "fluency_1_to_5": "",
+                "script_accuracy_1_to_5": "",
+                "reviewer_id": "",
+                "review_status": "PENDING_HUMAN_REVIEW",
+                "reviewer_notes": f"Invalidated stale review: model output/content changed ({prev_fp} -> {fp})",
+            })
         else:
             merged.append({
-                **{k: str(row.get(k, "")) for k in fieldnames[:9]},
+                **base_fields,
                 "adequacy_1_to_5": "",
                 "fluency_1_to_5": "",
                 "script_accuracy_1_to_5": "",
@@ -564,6 +615,7 @@ def sync_human_review_sheet(review_rows: List[Dict[str, Any]], sheet_path: Optio
         "total_items": len(merged),
         "reviewed_count": len(reviewed),
         "pending_count": len(merged) - len(reviewed),
+        "stale_invalidated_count": stale_invalidated_count,
         "status": "HUMAN_REVIEW_COMPLETE" if merged and len(reviewed) == len(merged) else "PENDING_NATIVE_SPEAKER_REVIEW",
         "mean_adequacy_1_to_5": round(sum(adequacy_vals) / len(adequacy_vals), 2) if adequacy_vals else None,
         "mean_fluency_1_to_5": round(sum(fluency_vals) / len(fluency_vals), 2) if fluency_vals else None,
@@ -648,6 +700,7 @@ def sync_tts_human_eval_sheet(
         "phonetic_focus",
         "input_text",
         "latin_phonetic",
+        "content_hash",
         "duration_sec",
         "rms",
         "spectral_centroid_hz",
@@ -671,8 +724,19 @@ def sync_tts_human_eval_sheet(
     intel_vals: List[float] = []
     phoneme_vals: List[float] = []
     reviewed_rows = 0
+    stale_invalidated_count = 0
 
     for item in tts_rows:
+        fp = _review_content_hash([
+            item.get("prompt_id", ""),
+            item.get("language", ""),
+            item.get("source_mode", ""),
+            item.get("input_text", ""),
+            item.get("latin_phonetic", ""),
+            item.get("duration_sec", ""),
+            item.get("rms", ""),
+            item.get("spectral_centroid_hz", ""),
+        ])
         key = (str(item.get("prompt_id", "")), str(item.get("source_mode", "")))
         prev = existing_annotations.get(key, {})
         mos = (prev.get("mos_naturalness_1_to_5") or "").strip()
@@ -681,7 +745,27 @@ def sync_tts_human_eval_sheet(
         dialect = (prev.get("native_speaker_dialect") or "").strip()
         reviewer = (prev.get("reviewer_id") or "").strip()
         notes = (prev.get("review_notes") or "").strip()
-        is_reviewed = bool(mos and intel and phon)
+        had_ratings = bool(mos or intel or phon)
+
+        prev_fp = (prev.get("content_hash") or "").strip() if prev else ""
+        if prev and not prev_fp:
+            prev_fp = _review_content_hash([
+                prev.get("prompt_id", ""),
+                prev.get("language", ""),
+                prev.get("source_mode", ""),
+                prev.get("input_text", ""),
+                prev.get("latin_phonetic", ""),
+                prev.get("duration_sec", ""),
+                prev.get("rms", ""),
+                prev.get("spectral_centroid_hz", ""),
+            ])
+
+        if had_ratings and prev_fp != fp:
+            stale_invalidated_count += 1
+            mos = intel = phon = reviewer = dialect = ""
+            notes = f"Invalidated stale listening scores: synthesized output changed ({prev_fp} -> {fp})"
+
+        is_reviewed = bool(mos and intel and phon and prev_fp == fp)
         if is_reviewed:
             reviewed_rows += 1
             try:
@@ -698,6 +782,7 @@ def sync_tts_human_eval_sheet(
             "phonetic_focus": item.get("phonetic_focus", ""),
             "input_text": item.get("input_text", ""),
             "latin_phonetic": item.get("latin_phonetic", ""),
+            "content_hash": fp,
             "duration_sec": item.get("duration_sec", ""),
             "rms": item.get("rms", ""),
             "spectral_centroid_hz": item.get("spectral_centroid_hz", ""),
@@ -721,6 +806,7 @@ def sync_tts_human_eval_sheet(
         "total_items": len(merged),
         "reviewed_count": reviewed_rows,
         "pending_count": len(merged) - reviewed_rows,
+        "stale_invalidated_count": stale_invalidated_count,
         "status": "NATIVE_SPEAKER_EVAL_COMPLETE" if merged and reviewed_rows == len(merged) else "PENDING_NATIVE_SPEAKER_LISTENING_TEST",
         "mean_mos_naturalness_1_to_5": round(sum(mos_vals) / len(mos_vals), 2) if mos_vals else None,
         "mean_intelligibility_1_to_5": round(sum(intel_vals) / len(intel_vals), 2) if intel_vals else None,

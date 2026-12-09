@@ -390,3 +390,99 @@ def generate_baseline_paired_dataset(output_dir: str, num_samples: int = 25) -> 
 
     print(f"✓ Generated {len(records)} paired audio benchmark samples in {output_dir}")
     return manifest_csv
+
+
+def resolve_real_speech_manifest_path(manifest_path: Optional[str] = None) -> str:
+    """Resolve `real_speech_manifest.csv` consistently across training and evaluation."""
+    from ..core.paths import ROOT_DIR, resolve_dataset_path
+
+    if manifest_path and os.path.isfile(manifest_path):
+        return manifest_path
+    resolved = resolve_dataset_path("real_speech_manifest.csv", prefer_subsets=True)
+    if os.path.isfile(resolved):
+        return resolved
+    fallback = os.path.join(ROOT_DIR, "datasets", "subsets", "real_speech_manifest.csv")
+    if os.path.isfile(fallback):
+        return fallback
+    root_fallback = os.path.join(ROOT_DIR, "datasets", "real_speech_manifest.csv")
+    if os.path.isfile(root_fallback):
+        return root_fallback
+    raise FileNotFoundError("Could not locate real_speech_manifest.csv")
+
+
+def partition_real_speech_manifest(
+    manifest_path: Optional[str] = None,
+    val_split: float = 0.1,
+    seed: int = 42,
+    min_duration_sec: float = 0.3,
+) -> Tuple[List[Dict[str, str]], List[Dict[str, str]]]:
+    """
+    Create one canonical, deterministic train/holdout split over all eligible
+    recordings in `real_speech_manifest.csv` (seed=42, val_split=0.1 by default).
+    Both ASR trainers (Whisper LoRA, Phonetic CTC) and regression evaluation must
+    use this shared partition so held-out clips never leak into training sets.
+    """
+    import csv
+    import random
+    from ..core.paths import ROOT_DIR
+    from ..lexicon.romanization_scheme import to_canonical_roman
+
+    target_manifest = resolve_real_speech_manifest_path(manifest_path)
+    eligible: List[Dict[str, str]] = []
+    seen_audio: set = set()
+    seen_texts: set = set()
+
+    with open(target_manifest, "r", encoding="utf-8") as f:
+        for idx, row in enumerate(csv.DictReader(f)):
+            raw_audio = (row.get("audio_path") or "").strip()
+            if not raw_audio:
+                continue
+            full_audio = raw_audio if os.path.isabs(raw_audio) else os.path.join(ROOT_DIR, raw_audio)
+            norm_audio = os.path.normpath(full_audio)
+            try:
+                dur = float(row.get("duration_sec", 0.0) or 0.0)
+            except (TypeError, ValueError):
+                dur = 0.0
+            if dur < min_duration_sec or not os.path.isfile(full_audio):
+                continue
+
+            kn = (row.get("tulu_kannada") or "").strip()
+            rom = (row.get("tulu_latin") or "").strip()
+            if not rom and kn:
+                rom = to_canonical_roman(kn)
+            norm_txt = " ".join((kn or rom).split()).lower()
+            if norm_audio in seen_audio or (norm_txt and norm_txt in seen_texts):
+                continue
+            seen_audio.add(norm_audio)
+            if norm_txt:
+                seen_texts.add(norm_txt)
+
+            audio_id = (row.get("audio_id") or f"real_{idx}").strip()
+            tig = (row.get("tulu_tigalari") or "").strip()
+            eligible.append({
+                "id": audio_id,
+                "audio_id": audio_id,
+                "raw_audio_path": raw_audio,
+                "audio_path": full_audio,
+                "duration_sec": str(row.get("duration_sec", "")),
+                "tulu_kannada": kn,
+                "text_kannada": kn,
+                "tulu_tigalari": tig,
+                "text_tigalari": tig,
+                "tulu_latin": rom,
+                "text_romanized": rom,
+                "english_translation": (row.get("english_translation") or "").strip(),
+                "source": (row.get("source") or "real_speech_manifest").strip(),
+            })
+
+    if not eligible:
+        return [], []
+
+    rng = random.Random(seed)
+    shuffled = list(eligible)
+    rng.shuffle(shuffled)
+    if len(shuffled) == 1:
+        return shuffled, []
+
+    split_idx = max(1, min(len(shuffled) - 1, int(len(shuffled) * (1.0 - val_split))))
+    return shuffled[:split_idx], shuffled[split_idx:]
