@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "tulu-translit"
 version = "1.0.0"
-description = "Tulu-Tigalari & Kannada Transliteration, Morphological Engine & NMT Corpus Suite"
+description = "Experimental Tulu-Tigalari & Kannada Transliteration, Morphology, and Research NLP/ASR Toolkit"
 readme = "README.md"
 authors = [{ name = "Jayantha Nayak", email = "jayanthanayak1028@gmail.com" }]
 license = "MIT"
@@ -13,7 +13,7 @@ license-files = ["LICENSE"]
 requires-python = ">=3.9"
 keywords = ["tulu", "tigalari", "kannada", "transliteration", "unicode16", "nlp", "morphology", "linguistics"]
 classifiers = [
-    "Development Status :: 5 - Production/Stable",
+    "Development Status :: 3 - Alpha",
     "Intended Audience :: Developers",
     "Intended Audience :: Science/Research",
     "Topic :: Text Processing :: Linguistic",

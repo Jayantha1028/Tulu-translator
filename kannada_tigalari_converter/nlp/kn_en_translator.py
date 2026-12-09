@@ -275,7 +275,7 @@ def train_kn_en_seq2seq(
 
 class KannadaEnglishTranslator:
     """
-    Production-ready Kannada (Romanized) -> English Translator.
+    Experimental Kannada (Romanized) -> English Translator.
     Combines exact corpus phrase index, Attention Seq2Seq (`MicroSeq2SeqModel`),
     and morphological suffix composition.
     """

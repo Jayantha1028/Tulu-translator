@@ -1,0 +1,266 @@
+{
+  "generated_at": "2026-12-09T20:05:36Z",
+  "seed": 42,
+  "bootstrap_resamples": 1000,
+  "readiness_verdict": "EXPERIMENTAL_ALPHA",
+  "regression_sets": {
+    "asr_holdout": "datasets/subsets/regression/asr_holdout_regression.csv",
+    "nmt_holdout": "datasets/subsets/regression/nmt_holdout_regression.csv",
+    "kn_en_holdout": "datasets/subsets/regression/kn_en_holdout_regression.csv"
+  },
+  "asr": {
+    "num_samples": 29,
+    "models": {
+      "whisper_tiny_lora": {
+        "reference_script": "romanized_latin",
+        "wer": {
+          "rate": 0.76,
+          "ci_95_low": 0.6436,
+          "ci_95_high": 0.8734,
+          "edits": 76,
+          "ref_units": 100,
+          "n": 29,
+          "n_boot": 1000
+        },
+        "cer": {
+          "rate": 0.2871,
+          "ci_95_low": 0.2402,
+          "ci_95_high": 0.3328,
+          "edits": 174,
+          "ref_units": 606,
+          "n": 29,
+          "n_boot": 1000
+        }
+      },
+      "phonetic_ctc_256": {
+        "kannada_wer": {
+          "rate": 0.6123,
+          "ci_95_low": 0.5261,
+          "ci_95_high": 0.7029,
+          "edits": 139,
+          "ref_units": 227,
+          "n": 29,
+          "n_boot": 1000
+        },
+        "kannada_cer": {
+          "rate": 0.3983,
+          "ci_95_low": 0.336,
+          "ci_95_high": 0.4626,
+          "edits": 192,
+          "ref_units": 482,
+          "n": 29,
+          "n_boot": 1000
+        },
+        "romanized_wer": {
+          "rate": 0.9,
+          "ci_95_low": 0.8222,
+          "ci_95_high": 0.9796,
+          "edits": 90,
+          "ref_units": 100,
+          "n": 29,
+          "n_boot": 1000
+        },
+        "romanized_cer": {
+          "rate": 0.4472,
+          "ci_95_low": 0.3873,
+          "ci_95_high": 0.5022,
+          "edits": 271,
+          "ref_units": 606,
+          "n": 29,
+          "n_boot": 1000
+        }
+      }
+    },
+    "recorded_whisper_training_eval": {
+      "wer": 0.48,
+      "cer": 0.4649,
+      "sample_pred": [
+        "aNu daatu porlaaditi",
+        "aMdu kaMdiita",
+        "aklu eMklanu moke maMpuveru"
+      ],
+      "sample_ref": [
+        "an uddhat pOrlaa dit",
+        "aMd, khaMDita",
+        "aklu iMklenu moke maNpoovaru"
+      ]
+    }
+  },
+  "nmt": {
+    "nmt_checkpoint_loaded": true,
+    "splits": {
+      "independent_test": {
+        "num_samples": 232,
+        "rule_fsm_baseline": {
+          "tcy2en_bleu": {
+            "mean": 55.3277,
+            "ci_95_low": 50.1621,
+            "ci_95_high": 60.5803,
+            "n": 232,
+            "n_boot": 1000
+          },
+          "tcy2en_chrf": {
+            "mean": 86.8909,
+            "ci_95_low": 84.1367,
+            "ci_95_high": 89.3612,
+            "n": 232,
+            "n_boot": 1000
+          },
+          "en2tcy_bleu": {
+            "mean": 0.05,
+            "ci_95_low": 0.0292,
+            "ci_95_high": 0.0822,
+            "n": 232,
+            "n_boot": 1000
+          },
+          "en2tcy_chrf": {
+            "mean": 25.5022,
+            "ci_95_low": 21.736,
+            "ci_95_high": 29.3844,
+            "n": 232,
+            "n_boot": 1000
+          }
+        },
+        "neural_nmt_seq2seq": {
+          "tcy2en_bleu": {
+            "mean": 0.2541,
+            "ci_95_low": 0.0258,
+            "ci_95_high": 0.6781,
+            "n": 232,
+            "n_boot": 1000
+          },
+          "tcy2en_chrf": {
+            "mean": 6.2307,
+            "ci_95_low": 5.0466,
+            "ci_95_high": 7.5439,
+            "n": 232,
+            "n_boot": 1000
+          },
+          "en2tcy_bleu": {
+            "mean": 0.0092,
+            "ci_95_low": 0.0075,
+            "ci_95_high": 0.0111,
+            "n": 232,
+            "n_boot": 1000
+          },
+          "en2tcy_chrf": {
+            "mean": 8.9276,
+            "ci_95_low": 8.2553,
+            "ci_95_high": 9.6661,
+            "n": 232,
+            "n_boot": 1000
+          }
+        }
+      },
+      "flores_unseen": {
+        "num_samples": 10,
+        "rule_fsm_baseline": {
+          "tcy2en_bleu": {
+            "mean": 20.029,
+            "ci_95_low": 0.028,
+            "ci_95_high": 50.009,
+            "n": 10,
+            "n_boot": 1000
+          },
+          "tcy2en_chrf": {
+            "mean": 36.967,
+            "ci_95_low": 17.004,
+            "ci_95_high": 59.691,
+            "n": 10,
+            "n_boot": 1000
+          },
+          "en2tcy_bleu": {
+            "mean": 0.171,
+            "ci_95_low": 0.014,
+            "ci_95_high": 0.385,
+            "n": 10,
+            "n_boot": 1000
+          },
+          "en2tcy_chrf": {
+            "mean": 30.655,
+            "ci_95_low": 13.658,
+            "ci_95_high": 50.724,
+            "n": 10,
+            "n_boot": 1000
+          }
+        },
+        "neural_nmt_seq2seq": {
+          "tcy2en_bleu": {
+            "mean": 0.002,
+            "ci_95_low": 0.0,
+            "ci_95_high": 0.005,
+            "n": 10,
+            "n_boot": 1000
+          },
+          "tcy2en_chrf": {
+            "mean": 3.783,
+            "ci_95_low": 1.525,
+            "ci_95_high": 6.212,
+            "n": 10,
+            "n_boot": 1000
+          },
+          "en2tcy_bleu": {
+            "mean": 0.002,
+            "ci_95_low": 0.0,
+            "ci_95_high": 0.005,
+            "n": 10,
+            "n_boot": 1000
+          },
+          "en2tcy_chrf": {
+            "mean": 6.565,
+            "ci_95_low": 4.356,
+            "ci_95_high": 9.169,
+            "n": 10,
+            "n_boot": 1000
+          }
+        }
+      }
+    }
+  },
+  "kn_en": {
+    "num_samples": 103,
+    "neural_checkpoint_loaded": true,
+    "hybrid_translator": {
+      "bleu": {
+        "mean": 46.1904,
+        "ci_95_low": 37.2419,
+        "ci_95_high": 55.0689,
+        "n": 103,
+        "n_boot": 1000
+      },
+      "chrf": {
+        "mean": 95.5397,
+        "ci_95_low": 91.6872,
+        "ci_95_high": 98.5773,
+        "n": 103,
+        "n_boot": 1000
+      }
+    },
+    "neural_seq2seq_only": {
+      "bleu": {
+        "mean": 0.5134,
+        "ci_95_low": 0.2503,
+        "ci_95_high": 0.7817,
+        "n": 103,
+        "n_boot": 1000
+      },
+      "chrf": {
+        "mean": 20.2864,
+        "ci_95_low": 16.2481,
+        "ci_95_high": 24.9068,
+        "n": 103,
+        "n_boot": 1000
+      }
+    }
+  },
+  "human_review": {
+    "sheet_path": "datasets/subsets/regression/human_review_sheet.csv",
+    "total_items": 55,
+    "reviewed_count": 0,
+    "pending_count": 55,
+    "status": "PENDING_NATIVE_SPEAKER_REVIEW",
+    "mean_adequacy_1_to_5": null,
+    "mean_fluency_1_to_5": null,
+    "mean_script_accuracy_1_to_5": null
+  }
+}

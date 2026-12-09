@@ -532,7 +532,7 @@ class FullSentenceTranslator:
             for w in tokens:
                 d = lookup_tulu(w)
                 if d:
-                    components.append(d[0]["kannada"])
+                    components.append(d[0].get("tulu_kannada") or d[0].get("kannada") or w)
                 else:
                     components.append(w)
 

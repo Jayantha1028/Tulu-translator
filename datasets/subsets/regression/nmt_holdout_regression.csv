@@ -1,0 +1,243 @@
+sample_id,split_name,tcy_kannada,tcy_romanized,eng_reference
+nmt_test_0001,independent_test,ಆ ನಾಯಿದ ಎಲ್ಯ ಕತೆ ಇಂಚ ಉಂಡು : ಒಂಜಿ ನಾಯಿ ಇತ್ತ್ಂಡ್,aa naayida elya kate iMcha uMDu : oMji naayi ittMD,Small / little It exists Okay / Alright of the dog ಕತೆ ಇಂಚ : One 1 dog ಇತ್ತ್ಂಡ್?
+nmt_test_0002,independent_test,ಮೊಸರು,mosaru,Curd / Yogurt
+nmt_test_0003,independent_test,ಬುಕ್ಕೊ ಅಯಿನ್ ಸರಿ ಮಲ್ತೆರ್,bukko ayin sari malter,Doed ಬುಕ್ಕೊ ಅಯಿನ್ right.
+nmt_test_0004,independent_test,ಅಲೆಗ್ ಶಿಖರ ಯುವರಾಜ್ ಪನ್ಪಿನ ಒರಿ ಮೆಗ್ಯೆ ಉಲ್ಲೆರ್,aleg shikhara yuvaraaj panpina ori megye uller,Existed to the ಅಲೆ ಶಿಖರ ಯುವರಾಜ್ ಪನ್ಪಿನ ಒರಿ younger brother.
+nmt_test_0005,independent_test,ನೆಟ್ಟ್ ಐವ ಅಧ್ಯಾಯೊಲು ಉಂಡು,neTT aiva adhyaayolu uMDu,It exists ನೆಟ್ಟ್ Fifty 50 ಅಧ್ಯಾಯೊಲು.
+nmt_test_0006,independent_test,ಈ ಲೇಸ್ ಸುಮಾರ್ ಡಿಸೆಂಬರ್ ಜನವರಿ ತಿಂಗಳ್ ನಡಪುಂಡು,ee lEs sumaar DiseMbar janavari tiMgaL naDapuMDu,You ಲೇಸ್ ಸುಮಾರ್ ಡಿಸೆಂಬರ್ ಜನವರಿ ತಿಂಗಳ್ ನಡಪುಂಡು.
+nmt_test_0007,independent_test,ಸಿ ವಿಭಾಗೊದ ಜೊಕ್ಲೆಗ್‍ಲಾ ಇಸ್ತರಣೆಯಾಂಡ್,si vibhaagoda jokleg‍laa istaraNeyaaMD,Lion ವಿಭಾಗೊದ ಜೊಕ್ಲೆಗ್‍ಲಾ ಇಸ್ತರಣೆಯಾಂಡ್.
+nmt_test_0008,independent_test,ಸೊಣ್ಣೆ,soNNe,Zero / Cipher
+nmt_test_0009,independent_test,ನುಣ್ಣಗೆ,nuNNage,Finely smooth
+nmt_test_0010,independent_test,ಬುಕ್ಕೊ ಜತ್ತ್‌ದ್ ಮುಡಿನ್‍ ಉಲಯಿ ಒಯ್ಪುವೆ,bukko jatt‌d muDin‍ ulayi oypuve,ಬುಕ್ಕೊ ಜತ್ತ್‌ದ್ ಮುಡಿನ್‍ ಉಲಯಿ ಒಯ್ಪುವೆ.
+nmt_test_0011,independent_test,ಎರು,eru,Bull / Ox
+nmt_test_0012,independent_test,ಅಪಗ ಅಲ್ಪ ಗುಡ್ಡೆದ ಬರಿಟ್ಟ್ ನೀರ್‌ದ ಒಸರ್ ತೋಜಿಂಡ್,apaga alpa guDDeda bariTT neer‌da osar tOjiMD,There ಅಪಗ ಗುಡ್ಡೆದ ಬರಿಟ್ಟ್ ನೀರ್‌ದ ಒಸರ್ ತೋಜಿಂಡ್?
+nmt_test_0013,independent_test,ಆಂಡಲಾ ಕೃಷ್ಣನ ಕೃಪೆರ್ದ್ ಉತ್ತರೆನ ಬಾಲೆ ಬದುಕುಂಡು,aaMDalaa kRuShNana kRuperd uttarena baale badukuMDu,ಆಂಡಲಾ of the lord krishna ಕೃಪೆರ್ದ್ ಉತ್ತರೆನ child ಬದುಕುಂಡು.
+nmt_test_0014,independent_test,ಅಜ್ಜಿ,ajji,Grandmother
+nmt_test_0015,independent_test,ಅಪರಾಹ್ನ,aparaahna,Afternoon
+nmt_test_0016,independent_test,"ಪ್ರಾಣಿಲೆಗ್ ಕೊರ್ದು, ಪರೀಕ್ಷೆ ಮಲ್ಪರ ಸುರು ಮಲ್ತೆರ್","praaNileg kordu, pareekShe malpara suru malter","Doed ಪ್ರಾಣಿಲೆಗ್ ಕೊರ್ದು, academic examination ಮಲ್ಪರ ಸುರು."
+nmt_test_0017,independent_test,"ಅಂಚನೆ, ಅರ್ಬನಿಶಿಯಾ ದಿಱಾಚಿಮ್ ರಾಜೆಟ ಇತ್ತಂಡ್","aMchane, arbanishiyaa dirraachim raajeTa ittaMD","ಅಂಚನೆ, ಅರ್ಬನಿಶಿಯಾ ದಿರ್ರಾಚಿಮ್ ರಾಜೆಟ ಇತ್ತಂಡ್."
+nmt_test_0018,independent_test,ಹಿಂದಿಬಾಸೆಡ್ ಕದಂಬ ಪನ್ಪಿ ಪುದರ್ ಉಂಡ್,hiMdibaaseD kadaMba panpi pudar uMD,ಹಿಂದಿಬಾಸೆಡ್ ಕದಂಬ ಪನ್ಪಿ What is your respected name? ಉಂಡ್.
+nmt_test_0019,independent_test,ಸಲೀಂ ಕುಮಾರ್ ನ ಅಭಿನಯೊನು ವಿಶೇಷವಾದ್ ಮೆಚ್ಚಿಯೆರ್,saleeM kumaar na abhinayonu vishEShavaad mechchiyer,ಸಲೀಂ ಕುಮಾರ್ Hello / Respectful greeting ಅಭಿನಯೊನು ವಿಶೇಷವಾದ್ ಮೆಚ್ಚಿಯೆರ್.
+nmt_test_0020,independent_test,ಉಂದೆನ್ ಮಾತಕಡೆಟ್ ಸಾಲುಡ್ ಬುಳೆಪಾವೆರ್,uMden maatakaDeT saaluD buLepaaver,ಉಂದೆನ್ ಮಾತಕಡೆಟ್ ಸಾಲುಡ್ ಬುಳೆಪಾವೆರ್.
+nmt_test_0021,independent_test,ದಕ್ಷಿಣಕನ್ನಡ,dakShiNakannaDa,Dakshina Kannada district
+nmt_test_0022,independent_test,ಯಾನ್,yaan,I / Myself
+nmt_test_0023,independent_test,ಬನ್ನಗ,bannaga,While arriving
+nmt_test_0024,independent_test,ಪುಷ್ಯ ಬರ್ಸ ಬನ್ನಗ ಈ ತಪ್ಪುಗು ಮರ್ದ್‌ದ ಅಂಶ ಸೇರುಂಡುಗೆ,puShya barsa bannaga ee tappugu mard‌da aMsha sEruMDuge,You comes ಪುಷ್ಯ rain to the ತಪ್ಪು ಮರ್ದ್‌ದ ಅಂಶ ಸೇರುಂಡುಗೆ.
+nmt_test_0025,independent_test,"ಉಂದೆಕ್ಕಾತ್ರ ಬಾರೀ ಜನ, ಊರುಗು ಊರೇ ಸೇರ್ದ್ಂಡ್","uMdekkaatra baaree jana, oorugu oorE sErdMD","ಉಂದೆಕ್ಕಾತ್ರ She is exceedingly charming ಜನ, to the village ಊರೇ ಸೇರ್ದ್ಂಡ್."
+nmt_test_0026,independent_test,ಧ್ವನಿಪಥೊಡು ಒಟ್ಟು ಒಂಜಿ ಒಂಜಿ ಪಾಡ್ದನೊಲು ಉಂಡು,dhvanipathoDu oTTu oMji oMji paaDdanolu uMDu,It exists ಧ್ವನಿಪಥೊಡು ಒಟ್ಟು One 1 One 1 ಪಾಡ್ದನೊಲು.
+nmt_test_0027,independent_test,ಹೆಚ್ಚಿನ ಇರಾಕಿಯೆರ್ ಮುಸ್ಲಿಮ್ ದರ್ಮೊನು ಪಾಲಿಸಾವೆರ್,hechchina iraakiyer muslim darmonu paalisaaver,ಹೆಚ್ಚಿನ ಇರಾಕಿಯೆರ್ ಮುಸ್ಲಿಮ್ ದರ್ಮೊನು ಪಾಲಿಸಾವೆರ್.
+nmt_test_0028,independent_test,ಅರುಂಧೆರೆನ ಕಡೀರ್ದ ಸಿನೆಮೊಂದು ಈ ಸಿನೆಮೊ ಗುರ್ತಿಸದ್ಂಡ್,aruMdherena kaDeerda sinemoMdu ee sinemo gurtisadMD,You ಅರುಂಧೆರೆನ ಕಡೀರ್ದ ಸಿನೆಮೊಂದು ಸಿನೆಮೊ ಗುರ್ತಿಸದ್ಂಡ್.
+nmt_test_0029,independent_test,ಲೆಬೆನಾನ್ ದೇಶದ ರಾಜಧಾನಿ ಬುಕ್ಕೊ ಮಲ್ಲ ಬಂದರ್,lebenaan dEshada raajadhaani bukko malla baMdar,Big / heavy / grand ಲೆಬೆನಾನ್ ದೇಶದ ರಾಜಧಾನಿ ಬುಕ್ಕೊ ಬಂದರ್?
+nmt_test_0030,independent_test,ನೆತ್ತೆರ್,netter,Blood
+nmt_test_0031,independent_test,ಅಲೆವೂರು ಉಂದು ಗ್ರಾಮಪಂಚಾಯದ ಅಡಿಟ್ ಇಪ್ಪುನ ಒಂಜಿ ಗ್ರಾಮ,alevooru uMdu graamapaMchaayada aDiT ippuna oMji graama,This ಅಲೆವೂರು ಗ್ರಾಮಪಂಚಾಯದ ಅಡಿಟ್ ಇಪ್ಪುನ One 1 Saligrama village.
+nmt_test_0032,independent_test,ಅಪ್ಪೆ,appe,Mother
+nmt_test_0033,independent_test,ಅಕ್ಲೆಗ್ ಆಸರೆ ಕೊರ್ಪಿನವು ನಮ್ಮ ದೇಶೊಗ್ ಮಲ್ಲ ಪುದೆಯಾಂಡ್,akleg aasare korpinavu namma dEshog malla pudeyaaMD,Big / heavy / grand ಅಕ್ಲೆಗ್ ಆಸರೆ ಕೊರ್ಪಿನವು our ದೇಶೊಗ್ ಪುದೆಯಾಂಡ್?
+nmt_test_0034,independent_test,ಸಮುದ್ರಮಥನ ಕಾಲೊಡು ವಿಷವು ಉದ್ಭವ ಆಪುಂಡು,samudramathana kaaloDu viShavu udbhava aapuMDu,Happen ಸಮುದ್ರಮಥನ ಕಾಲೊಡು ವಿಷವು ಉದ್ಭವ.
+nmt_test_0035,independent_test,ಒಂಜಿ ಬೀಜೊದ ಕಾಯಿ ಒಂಜಿ ಗ್ಲೋಬೋಸ್ ಕ್ಯಾಪ್ಸುಲ್ ಆದುಂಡು,oMji beejoda kaayi oMji glObOs kyaapsul aaduMDu,One 1 ಬೀಜೊದ unripe fruit One 1 ಗ್ಲೋಬೋಸ್ ಕ್ಯಾಪ್ಸುಲ್ ಆದುಂಡು.
+nmt_test_0036,independent_test,ಪದಿನೆನ್ಮ,padinenma,Cardinal 18 in Tulu
+nmt_test_0037,independent_test,ಮಂಡೆಕೋಲು ಗ್ರಾಮೊದ ಪೇರಾಲ್ಡ್ ಇಂದೆನ ಮಾಡೊ ಉಂಡು,maMDekOlu graamoda pEraalD iMdena maaDo uMDu,It exists ಮಂಡೆಕೋಲು ಗ್ರಾಮೊದ ಪೇರಾಲ್ಡ್ ಇಂದೆನ ಮಾಡೊ.
+nmt_test_0038,independent_test,ಪರ್ವೊಡು,parvoDu,Must drink
+nmt_test_0039,independent_test,ಅಪಗ ಕೊರಾಂದಿ ಸಮ್ಮನೊ ಕೊರೊಡುಂದು ಪನ್ಪೆರ್,apaga koraaMdi sammano koroDuMdu panper,Telled ಅಪಗ ಕೊರಾಂದಿ ಸಮ್ಮನೊ ಕೊರೊಡುಂದು.
+nmt_test_0040,independent_test,ಅಪಗ ಭಾರತಿಯೆರ್ ಸುರ್ ಮಾಲ್ತೆರ್,apaga bhaaratiyer sur maalter,ಅಪಗ ಭಾರತಿಯೆರ್ ಸುರ್ ಮಾಲ್ತೆರ್.
+nmt_test_0041,independent_test,ಧನ್ಯವಾದ,dhanyavaada,Thank you
+nmt_test_0042,independent_test,ನ್ಯಾಯಾಧೀಶ,nyaayaadheesha,Presiding magistrate judge
+nmt_test_0043,independent_test,ಶಾಂತಾಕುಮಾರಿ ಮೆರೆನ ಮಗಲ್ ಆದ್ ಪುಟ್ಟಿಯೆರ್,shaaMtaakumaari merena magal aad puTTiyer,ಶಾಂತಾಕುಮಾರಿ ಮೆರೆನ daughter ಆದ್ ಪುಟ್ಟಿಯೆರ್.
+nmt_test_0044,independent_test,ಗಿಣ್ಣು,giNNu,Colostrum pudding
+nmt_test_0045,independent_test,ಶಾಂಭವಿ,shaaMbhavi,Shambhavi river
+nmt_test_0046,independent_test,ಬಾಲೆ ಅಳುಂಡು,baale aLuMDu,The little baby crieth
+nmt_test_0047,independent_test,ಈ ಮರಡ್ದ್ ಕಲಿ ದೆಪ್ಪುವೆರ್,ee maraDd kali deppuver,You from the tree ಕಲಿ ದೆಪ್ಪುವೆರ್.
+nmt_test_0048,independent_test,ಸೋಣ,sONa,Auspicious month of August-September in Tulu
+nmt_test_0049,independent_test,ಇಟ್ಟೆಲ್ ಕಳಂಜಿಮಲೆ ಪನ್ಪುನ ಕಾಡ್ ರ್ದ್ ಆವೃತವಾದ್ ಉಂಡು,iTTel kaLaMjimale panpuna kaaD rd aavRutavaad uMDu,It exists ಇಟ್ಟೆಲ್ ಕಳಂಜಿಮಲೆ ಪನ್ಪುನ in/at the hello ರ್ದ್ ಆವೃತವಾದ್.
+nmt_test_0050,independent_test,ಗಾದೆನ್ ಓದುನೆ ಅತ್ತ್; ಪನ್ಪುನೆ,gaaden Odune att; panpune,ಗಾದೆನ್ ಓದುನೆ ಅತ್ತ್; ಪನ್ಪುನೆ.
+nmt_test_0051,independent_test,ಉಚ್ಚು,uchchu,Snake
+nmt_test_0052,independent_test,ಉಂದೆನ್ ವಾಣಿಜ್ಯ ಬುಲೆ ಆದ್ ಬುಳೆಪಾವೆರ್,uMden vaaNijya bule aad buLepaaver,ಉಂದೆನ್ ವಾಣಿಜ್ಯ ಬುಲೆ ಆದ್ ಬುಳೆಪಾವೆರ್.
+nmt_test_0053,independent_test,ಕೋರಿ,kOri,Chicken / Fowl
+nmt_test_0054,independent_test,ಆಸ್ಟ್ರೇಲಿಯ ಪನ್ಪುನ ಶಬ್ದನ್ ಬಳಕೆ ಮಲ್ತೆರ್,aasTrEliya panpuna shabdan baLake malter,Doed ಆಸ್ಟ್ರೇಲಿಯ ಪನ್ಪುನ ಶಬ್ದನ್ ಬಳಕೆ.
+nmt_test_0055,independent_test,ಅಂಚ ಗುದ್ದುನಗ ಮೈಕೈ ನಿಲೀಕೆ ಮರೆಪೇರ್ ಅರಿಪ್ಪುಂಡು,aMcha guddunaga maikai nileeke marepEr arippuMDu,ಅಂಚ ಗುದ್ದುನಗ ಮೈಕೈ ನಿಲೀಕೆ ಮರೆಪೇರ್ ಅರಿಪ್ಪುಂಡು.
+nmt_test_0056,independent_test,ಏಳನೇ ಶತಮಾನಡ್ ಮೆಸೊಪೊಟೇಮಿಯಾನ್ ಅರಬ್ ಅರಸುಲು ಗೆಂದಿಯೆರ್,ELanE shatamaanaD mesopoTEmiyaan arab arasulu geMdiyer,ಏಳನೇ ಶತಮಾನಡ್ ಮೆಸೊಪೊಟೇಮಿಯಾನ್ ಅರಬ್ ಅರಸುಲು ಗೆಂದಿಯೆರ್.
+nmt_test_0057,independent_test,ಅಲೆನ್ ಫಾಜಿಲ್ ಚಿತ್ರದ ಸೆಟ್ ಗ್ ಲೆಪ್ಪುವೆರ್,alen phaajil chitrada seT g leppuver,ಅಲೆ ಫಾಜಿಲ್ Chitradurga fort city ಸೆಟ್ Health ಲೆಪ್ಪುವೆರ್.
+nmt_test_0058,independent_test,ಅಂಚಾದ್ ಗಾದೆ ಒಂಜಿ ಚಣೊದ ಎದುರುತ್ತರೊಂದ್ ಪನೊಲಿ,aMchaad gaade oMji chaNoda eduruttaroMd panoli,ಅಂಚಾದ್ ಗಾದೆ One 1 ಚಣೊದ ಎದುರುತ್ತರೊಂದ್ ಪನೊಲಿ.
+nmt_test_0059,independent_test,"ಆಲು, ಪಾಲ್, ಹಾಲ್ ಪಂಡ ಪೇರ್","aalu, paal, haal paMDa pEr","ಆಲು, ಪಾಲ್, ಹಾಲ್ by i stated milk."
+nmt_test_0060,independent_test,ವಿಶ್ವ,vishva,Universe
+nmt_test_0061,independent_test,ಎಲುಬು,elubu,Bone
+nmt_test_0062,independent_test,ಆರ್ ಬೇಕೊಡೆ ಅರಸುನ ಪ್ರೇಯಸಿ ಆಯೆರ್,aar bEkoDe arasuna prEyasi aayer,Happened ಆರ್ ಬೇಕೊಡೆ ಅರಸುನ ಪ್ರೇಯಸಿ.
+nmt_test_0063,independent_test,ಲಾ ಕಾಲೇಜ್‍ ರ್ದ್ ಮೈಸೂರ್ ವಿಶ್ವವಿದ್ಯಾಲಯ ಪಡೆವೊಂಡೆರ್,laa kaalEj‍ rd maisoor vishvavidyaalaya paDevoMDer,Tongue ಕಾಲೇಜ್‍ ರ್ದ್ ಮೈಸೂರ್ alma mater university ಪಡೆವೊಂಡೆರ್.
+nmt_test_0064,independent_test,ಅಮಾಸೆದಾನ ಮಾಸೊದ ಒನಸ್ ಆವೊಡೆ,amaasedaana maasoda onas aavoDe,ಅಮಾಸೆದಾನ ಮಾಸೊದ ಒನಸ್ ಆವೊಡೆ.
+nmt_test_0065,independent_test,ಈಂದ್‌ದ ಪೊಡಿನ್ ಗಲಸರ ಮಸ್ತ್ ಸುಲಬ ಉಂಡು,eeMd‌da poDin galasara mast sulaba uMDu,Very / very much / plenty It exists ಈಂದ್‌ದ ಪೊಡಿನ್ ಗಲಸರ ಸುಲಬ?
+nmt_test_0066,independent_test,ಹಲೀಮಾ ಬೀವಿ ಹದಿನಾರು ವರ್ಷೊದ್ ಕೆ,haleemaa beevi hadinaaru varShod ke,ಹಲೀಮಾ ಬೀವಿ ಹದಿನಾರು ವರ್ಷೊದ್ water well.
+nmt_test_0067,independent_test,ಅವು ನಡುಟ್ ಮಿಶ್ರ ಅರ್ಥವ್ಯವಸ್ಥೆ (ಮಿಕ್ಸ್‌ಡ್ ಇಕಾನಮಿ),avu naDuT mishra arthavyavasthe (miks‌D ikaanami),It ನಡುಟ್ ಮಿಶ್ರ ಅರ್ಥವ್ಯವಸ್ಥೆ.
+nmt_test_0068,independent_test,ರಾಮಸ್ವಾಮಿ ಅಯ್ಯರ್ ನ ವಿರುದ್ಧ ಏರ್ಪಾಡ್ ಮಲ್ತೆರ್,raamasvaami ayyar na viruddha ErpaaD malter,Doed ರಾಮಸ್ವಾಮಿ ಅಯ್ಯರ್ Hello / Respectful greeting ವಿರುದ್ಧ ಏರ್ಪಾಡ್.
+nmt_test_0069,independent_test,ಉಜೆ ಬಸ್ಮೊನು ಸುದ್ದ ಕಾರ್ಯೊಗು ಗಲಸೊಂತೆರ್ಗೆ,uje basmonu sudda kaaryogu galasoMterge,ಉಜೆ ಬಸ್ಮೊನು ಸುದ್ದ ಕಾರ್ಯೊಗು ಗಲಸೊಂತೆರ್ಗೆ.
+nmt_test_0070,independent_test,ಪೋನಗ,pOnaga,While going
+nmt_test_0071,independent_test,ಮಿಂಚು,miMchu,Lightning
+nmt_test_0072,independent_test,ನೆನ್ನ್ ಕನ್ನಡಟ್ ಚಿಪ್ಪು ಹಂದಿ ಪಂದ್ ಲೆಪ್ಪುವೆರ್,nenn kannaDaT chippu haMdi paMd leppuver,ನೆನ್ನ್ in/at the mirror shell ಹಂದಿ ಪಂದ್ ಲೆಪ್ಪುವೆರ್.
+nmt_test_0073,independent_test,"ಕನ್ನಡೊಡು ತಾಯಿ, ಮಾತೆ, ಅಮ್ಮ ಪನ್ಪೆರ್","kannaDoDu taayi, maate, amma panper","Telled ಕನ್ನಡೊಡು ತಾಯಿ, ಮಾತೆ, father."
+nmt_test_0074,independent_test,ಈ ಬಾಸೆಲೆಗ್ ಅಯಿತವೆ ಆಯಿನ ಇಸೇಸೊ ಗುಣೊಕುಲು ಉಂಡು,ee baaseleg ayitave aayina isEso guNokulu uMDu,You It exists ಬಾಸೆಲೆಗ್ ಅಯಿತವೆ ಆಯಿನ ಇಸೇಸೊ ಗುಣೊಕುಲು.
+nmt_test_0075,independent_test,ಈ ಕಾಯಿ ತೂವರೆ ಮುಸುಂಬಿಲೆಕ ಇಪ್ಪುಂಡು,ee kaayi toovare musuMbileka ippuMDu,You unripe fruit ತೂವರೆ ಮುಸುಂಬಿಲೆಕ ಇಪ್ಪುಂಡು.
+nmt_test_0076,independent_test,ಪದಿನೇಳ್,padinEL,Cardinal 17 in Tulu
+nmt_test_0077,independent_test,ಉಂದೆತ್ತ ಕಾವೊಲಿಡ್ ಎಣ್ಮ ಗುರಿಕುಲು ಉಪ್ಪುಂಡು,uMdetta kaavoliD eNma gurikulu uppuMDu,ಉಂದೆತ್ತ ಕಾವೊಲಿಡ್ ಎಣ್ಮ ಗುರಿಕುಲು ಉಪ್ಪುಂಡು.
+nmt_test_0078,independent_test,ಇಂದೆನ್ ವೈಜ್ಞ್ಜಾನಿಕವಾದ್ ಮಕರಾಂಗಾ ಇಂಡಿಕಾಂದ್ ಪನ್ಪೆರ್,iMden vaijnjaanikavaad makaraaMgaa iMDikaaMd panper,Telled ಇಂದೆನ್ ವೈಜ್ಞಾನಿಕವಾದ್ ಮಕರಾಂಗಾ ಇಂಡಿಕಾಂದ್.
+nmt_test_0079,independent_test,ಬುಕ್ಕೊ ಭಾರತೊದ ಸೊಸಂತ್ರೊ ಚಳುವಳಿದ ಕ್ರಾಂತಿಕಾರಿ,bukko bhaaratoda sosaMtro chaLuvaLida kraaMtikaari,ಬುಕ್ಕೊ ಭಾರತೊದ ಸೊಸಂತ್ರೊ ಚಳುವಳಿದ ಕ್ರಾಂತಿಕಾರಿ.
+nmt_test_0080,independent_test,ಶತ್ರು,shatru,Enemy
+nmt_test_0081,independent_test,ಅಯಿಟ್ ಕೆಲವೊಂಜಿನ್ ಪತ್ತೆ ಮಾಲ್ತ್‌ದಾತ್ಂಡ್,ayiT kelavoMjin patte maalt‌daatMD,ಅಯಿಟ್ ಕೆಲವೊಂಜಿನ್ ಪತ್ತೆ ಮಾಲ್ತ್‌ದಾತ್ಂಡ್.
+nmt_test_0082,independent_test,ಅಯಿನ್ ಬೆಯಿಪಾಂಡ ನುಪ್ಪು ಅಪುಂಡು,ayin beyipaaMDa nuppu apuMDu,ಅಯಿನ್ ಬೆಯಿಪಾಂಡ cooked rice ಅಪುಂಡು.
+nmt_test_0083,independent_test,ಅಂಚಾದ್ ಆರ್ ಕುಟುಮ್ಮೊಡು ಮಾತೆರ್‍ಗ್‍ಲಾ ಎಲ್ಯರ್,aMchaad aar kuTummoDu maater‍g‍laa elyar,ಅಂಚಾದ್ ಆರ್ ಕುಟುಮ್ಮೊಡು ಮಾತೆರ್‍ಗ್‍ಲಾ small.
+nmt_test_0084,independent_test,ಸೋತಿನ ಮೋರೆಡ್ ನಾಯಿ ಪಿರಾನೆ ಪೋಂಡ್,sOtina mOreD naayi piraane pOMD,Goed ಸೋತಿನ ಮೋರೆಡ್ dog ಪಿರಾನೆ.
+nmt_test_0085,independent_test,ಅಮ್ಮುನ ರಡ್ಡ್ ಜನ ಮಗಳ್ನಗ್‌ಲ್ ಆರೆನ ನೆಂಪು ಮಲ್ತೊನ್ಬೆರ್,ammuna raDD jana magaLnag‌l aarena neMpu maltonber,ಅಮ್ಮುನ Two 2 of the no ಮಗಳ್ನಗ್‌ಲ್ ಆರೆನ ನೆಂಪು ಮಲ್ತೊನ್ಬೆರ್.
+nmt_test_0086,independent_test,ವಕ್ರ,vakra,Curved
+nmt_test_0087,independent_test,"ಗಣಪತಿ, ಸರಸ್ವತಿ, ನಾಗರಾಜೆರೆಗ್ ಪೀದಾಚರಣೆ ಮಲ್ಪುವೆರ್","gaNapati, sarasvati, naagaraajereg peedaacharaNe malpuver","ಗಣಪತಿ, ಸರಸ್ವತಿ, ನಾಗರಾಜೆರೆಗ್ ಪೀದಾಚರಣೆ i perform."
+nmt_test_0088,independent_test,ಅಳೆ ದೆಮಗಾದ್ ದೀತಿನ ಪೇರ್‌ದ ಒಂಜಿ ಪಾನೀಯವಾದ್ ಉಪ್ಪುನವು,aLe demagaad deetina pEr‌da oMji paaneeyavaad uppunavu,ಅಳೆ ದೆಮಗಾದ್ ದೀತಿನ ಪೇರ್‌ದ One 1 ಪಾನೀಯವಾದ್ ಉಪ್ಪುನವು.
+nmt_test_0089,independent_test,ಗದಗ,gadaga,Gadag city
+nmt_test_0090,independent_test,ಕಲ್ತೆ,kalte,I learned
+nmt_test_0091,independent_test,ಮೀ ಅಗೆಲದ ್ಟೆನ್ ಡಿಗ್ರಿ ಚಾನೆಲ್್ ಉಂಡು,mee agelada 'Ten Digri chaanel' uMDu,It exists Fish ಅಗೆಲದ 'ಟೆನ್ ಡಿಗ್ರಿ ಚಾನೆಲ್'.
+nmt_test_0092,independent_test,ಅಸ್ಥಿಪಂಜರ ಶರೀರೊಗು ಆಧಾರ ಬುಕ್ಕೊ ಶಕ್ತಿನ್ ಕೊರ್ಪುಂಡು,asthipaMjara shareerogu aadhaara bukko shaktin korpuMDu,Give ಅಸ್ಥಿಪಂಜರ ಶರೀರೊಗು ಆಧಾರ ಬುಕ್ಕೊ power.
+nmt_test_0093,independent_test,ಆನಿರ್ದ್ ಬುಕ್ಕೊ ದೈವೊಲೆನ ಸಾನೊಗ್ ಬಾಕಿಲ್ ಪಾಡುವೆರ್,aanird bukko daivolena saanog baakil paaDuver,ಆನಿರ್ದ್ ಬುಕ್ಕೊ ದೈವೊಲೆನ ಸಾನೊಗ್ door i pour.
+nmt_test_0094,independent_test,ಸ್ತ್ರೀವಾದಿ ಕಾವ್ಯೊಗು ಆರ್ ಪುದರ್ ಪೋಯಿನಾರ್,streevaadi kaavyogu aar pudar pOyinaar,ಸ್ತ್ರೀವಾದಿ ಕಾವ್ಯೊಗು ಆರ್ What is your respected name? ಪೋಯಿನಾರ್.
+nmt_test_0095,independent_test,ಖಾಸಗಿ ಅಂಚನೆ ಸರ್ಕಾರಿ ಹಣನಿಯೋಜನೆ ಉಂಡು,khaasagi aMchane sarkaari haNaniyOjane uMDu,It exists ಖಾಸಗಿ ಅಂಚನೆ ಸರ್ಕಾರಿ ಹಣನಿಯೋಜನೆ.
+nmt_test_0096,independent_test,ಆ ಗುಡಿಕ್ಕ್ ಅಯಿತ್ತವ್ವೇ ಆಯಿನ ವಿಶೇಷತೆಲು ಉಂಡು,aa guDikk ayittavvE aayina vishEShatelu uMDu,It exists Okay / Alright ಗುಡಿಕ್ಕ್ ಅಯಿತ್ತವ್ವೇ ಆಯಿನ ವಿಶೇಷತೆಲು.
+nmt_test_0097,independent_test,ಉಂದು ಬೆಲೆತ ಮಿತ್ತ ಎಳೆಯುತ್ತದೆ,uMdu beleta mitta eLeyuttade,This ಬೆಲೆತ To climb atop the high hill ಎಳೆಯುತ್ತದೆ.
+nmt_test_0098,independent_test,ಬ್ರಾಣೆ ಪನ್ಪುಂಡು ಈ ಕೊರಿ ಪಡಿನ್ ಯಾನ್ ಮುಟ್ಟಯೆ,braaNe panpuMDu ee kori paDin yaan muTTaye,I Tell ಬ್ರಾಣೆ I gave ಪಡಿನ್ ಮುಟ್ಟಯೆ.
+nmt_test_0099,independent_test,ಮೋಡ,mODa,Cloud
+nmt_test_0100,independent_test,ಉಂದು ಸಾಮಾನ್ಯವಾದ್ ಮಧ್ಯಾಹ್ನದ ಊಟೊಡು ಸರ್ವ್ ಮಲ್ಪುಜೆರ್,uMdu saamaanyavaad madhyaahnada ooToDu sarv malpujer,This ಸಾಮಾನ್ಯವಾದ್ of the noon ಊಟೊಡು ಸರ್ವ್ ಮಲ್ಪುಜೆರ್.
+nmt_test_0101,independent_test,ವಿಸ್ತಾರ,vistaara,Vastness
+nmt_test_0102,independent_test,ಉಂದು ಮಾತ ಜಾದು ಪಂಡ್ದ್ ಪನ್ಪಿನಕುಲುಲಾ ಉಲ್ಲೆರ್,uMdu maata jaadu paMDd panpinakululaa uller,This Existed All affairs are well ಜಾದು from the i stated ಪನ್ಪಿನಕುಲುಲಾ.
+nmt_test_0103,independent_test,ಕಾವೂರು,kaavooru,Kavoor locality
+nmt_test_0104,independent_test,ಅರೆನ ಕಂಡನಿ ಶಶಿಧರ್ ಜೆ,arena kaMDani shashidhar je,ಅರೆನ husband ಶಶಿಧರ್ grandfather.
+nmt_test_0105,independent_test,ತುಳು ಬಾಸೆಗೆ ಇಂಬೆರೆನ ಕೊಡುಗೆ ಬಾರಿ ಮಲ್ಲ,tuLu baasege iMberena koDuge baari malla,Big / heavy / grand ghee ಬಾಸೆಗೆ ಇಂಬೆರೆನ ಕೊಡುಗೆ ಬಾರಿ?
+nmt_test_0106,independent_test,ಚಿತ್ರರಂಗ,chitraraMga,Cinematic motion picture arena
+nmt_test_0107,independent_test,ತಿಕ್ಕುಂಡು,tikkuMDu,Obtainable
+nmt_test_0108,independent_test,ಇಂದೆಕ್ಕ್ ಕೋರಿ ತಮ್ಮನೊ ಆಪುಂಡು,iMdekk kOri tammano aapuMDu,Happen ಇಂದೆಕ್ಕ್ chicken ತಮ್ಮನೊ.
+nmt_test_0109,independent_test,"ಆಧುನಿಕ ಖಾದ್ಯದ ತಯಾರಿಕೆಡ್, ಯೀಸ್ಟ್ ಟಾಡಿನ್ ಬದಲಾತ್ಂಡ್","aadhunika khaadyada tayaarikeD, yeesT TaaDin badalaatMD","ಆಧುನಿಕ ಖಾದ್ಯದ ತಯಾರಿಕೆಡ್, ಯೀಸ್ಟ್ ಟಾಡಿನ್ ಬದಲಾತ್ಂಡ್."
+nmt_test_0110,independent_test,ರಡ್ಡ್,raDD,Two 2
+nmt_test_0111,independent_test,ಬೊಕ್ಕ ಉಡುಪಿಡ್ದ್ ಮುಂಬೈಗು ಬತ್ತೆರ್,bokka uDupiDd muMbaigu batter,Came / arrived ಬೊಕ್ಕ from the udupi city ಮುಂಬೈಗು.
+nmt_test_0112,independent_test,ಪೆತ್ತದ ಪೇರ್ ರ್ದ್ ಅಳೆನ್ ತಯಾರ್ ಮಲ್ಪುನವು ಉಂದು,pettada pEr rd aLen tayaar malpunavu uMdu,This of the cow milk ರ್ದ್ ಅಳೆನ್ ತಯಾರ್ ಮಲ್ಪುನವು.
+nmt_test_0113,independent_test,ಕಾಂಡೆ ಬೇಗ ಲಕ್ಲೆ,kaaMDe bEga lakle,Wake up early in morning
+nmt_test_0114,independent_test,ಯಿತ ಮಾತ ಭಾಗೊಲೆಡ್ ಕಿನ್ಯ ರೋಮದಂಚ ಉಪ್ಪುಂಡು,yita maata bhaagoleD kinya rOmadaMcha uppuMDu,Distinguished poetess All affairs are well ಭಾಗೊಲೆಡ್ ಕಿನ್ಯ ರೋಮದಂಚ ಉಪ್ಪುಂಡು.
+nmt_test_0115,independent_test,ವಿಟ್ಲ ಕಸಬಾ ಬುಕ್ಕೊ ಪೋಲೀಸ್ ಸ್ಟೆಶನ್,viTla kasabaa bukko pOlees sTeshan,ವಿಟ್ಲ ಕಸಬಾ ಬುಕ್ಕೊ ಪೋಲೀಸ್ ಸ್ಟೆಶನ್.
+nmt_test_0116,independent_test,"ಇಂದೆತ ಚೆಗ್‌ರ್ ಬೊಳ್ದು, ಹಗುರೊ ಬುಕ್ಕೊ ಮೆತ್ತೆನೊ","iMdeta cheg‌r boLdu, haguro bukko metteno","ಇಂದೆತ ಚೆಗ್‌ರ್ ಬೊಳ್ದು, ಹಗುರೊ ಬುಕ್ಕೊ ಮೆತ್ತೆನೊ."
+nmt_test_0117,independent_test,ಉಂದು ಮಲೆನಾಡ್‌ಡ್ ಮಲ್ಲ ಮರಾದ್ ಬುಲೆಪುಂಡು,uMdu malenaaD‌D malla maraad bulepuMDu,Big / heavy / grand this ಮಲೆನಾಡ್‌ಡ್ ಮರಾದ್ ಬುಲೆಪುಂಡು?
+nmt_test_0118,independent_test,ಅತ್ತೊಸ್ದ ಮರ ತುಳುಟು ಅತ್ತೊಸುದ ಮರ ಪಂದ್ ಪನ್ಪೆರ್,attosda mara tuLuTu attosuda mara paMd panper,Telled ಅತ್ತೊಸ್ದ tree ತುಳುಟು ಅತ್ತೊಸುದ tree ಪಂದ್.
+nmt_test_0119,independent_test,ಆಂಡ ತುಳು ಬಾಸೆನ್‌ಲಾ ಪಾತೆರುವೆರ್,aaMDa tuLu baasen‌laa paateruver,Our meal has concluded ghee ಬಾಸೆನ್‌ಲಾ ಪಾತೆರುವೆರ್.
+nmt_test_0120,independent_test,ಇ ಲೋಕೊತ ಹೆಚ್ಚಿತಕುಲೆನ ಉನ್ಪುನ ತೆನಸ್ ಅದ್ ಅರಿ ಉಂಡು,i lOkota hechchitakulena unpuna tenas ad ari uMDu,It exists No / Absent ಲೋಕೊತ ಹೆಚ್ಚಿತಕುಲೆನ ಉನ್ಪುನ ತೆನಸ್ Non-dualism ಅರಿ.
+nmt_test_0121,independent_test,ಉಂದು ಅಕ್ಯಾಂತೆಸಿಯೆ ಕುಟುಮೊಗು ಸೇರ್ದಿನ ಒಂಜಿ ದೈ,uMdu akyaaMtesiye kuTumogu sErdina oMji dai,This ಅಕ್ಯಾಂತೆಸಿಯೆ ಕುಟುಮೊಗು ಸೇರ್ದಿನ One 1 akshara ದ with vowel sign ೈ.
+nmt_test_0122,independent_test,ಸರಿ,sari,Right / Correct
+nmt_test_0123,independent_test,ಮುಲ್ಪ ವಿಮಾನದ ನಿರೆಲ್ ಕೇಂದ್ರಭಾಗೊಡು ಉಪ್ಪುಂಡು,mulpa vimaanada nirel kEMdrabhaagoDu uppuMDu,Here ವಿಮಾನದ ನಿರೆಲ್ ಕೇಂದ್ರಭಾಗೊಡು ಉಪ್ಪುಂಡು?
+nmt_test_0124,independent_test,ನಾಡೆ್,naaDae,Native soil / Territory
+nmt_test_0125,independent_test,ಅಲ್ತ ಜನೊಕುಲು ನಮ್ಮ ದೇಶೊಗ್ ಪಾರ್ ಬತ್ತೆರ್,alta janokulu namma dEshog paar batter,Came / arrived ಅಲ್ತ ಜನೊಕುಲು our ದೇಶೊಗ್ cooking vessel.
+nmt_test_0126,independent_test,ಪದವಿ,padavi,Academic degree rank
+nmt_test_0127,independent_test,ಬೂದಾಬಾರೆ,boodaabaare,Folk warrior hero of Tulunadu
+nmt_test_0128,independent_test,ಭಸ್ಮ,bhasma,Sacred ash
+nmt_test_0129,independent_test,ಅಸಂಖ್ಯಾತ ಕರಕುಶಲ ಉತ್ಪನ್ನ ತರಬೇತಿ ಕೇಂದ್ರ ಉಂಡು,asaMkhyaata karakushala utpanna tarabEti kEMdra uMDu,It exists ಅಸಂಖ್ಯಾತ ಕರಕುಶಲ ಉತ್ಪನ್ನ ತರಬೇತಿ ಕೇಂದ್ರ.
+nmt_test_0130,independent_test,ಐನೂರು,ainooru,Cardinal 500
+nmt_test_0131,independent_test,ಅನುಕೆಟ್ ಮೂಲತಃ ರಾ ನ ಮಗೆ ಪಂಡ್ದ್ ನಂಬಿಕೆ ಉಂಡು,anukeT moolataH raa na mage paMDd naMbike uMDu,It exists ಅನುಕೆಟ್ ಮೂಲತಃ Coconut Hello / Respectful greeting son from the i stated ನಂಬಿಕೆ.
+nmt_test_0132,independent_test,ತಾಳ ಪಾಡೊಂದು ಪದ್ಯ ಪನ್ಪೇರ್,taaLa paaDoMdu padya panpEr,Spoken verse debate format of Yakshagana ಪಾಡೊಂದು ಪದ್ಯ ಪನ್ಪೇರ್.
+nmt_test_0133,independent_test,ತುಳುನಾಡ್ ಹೆಚ್ಚ ಮಾರಾಟ ಆಪಿನ ಪತ್ರಿಕೆ ಪಂಡ ಉಂದು,tuLunaaD hechcha maaraaTa aapina patrike paMDa uMdu,This ತುಳುನಾಡ್ ಹೆಚ್ಚ ಮಾರಾಟ ಆಪಿನ ಪತ್ರಿಕೆ by i stated.
+nmt_test_0134,independent_test,ಬಂಜಿನ ಪೊಂಜೋವುಲ್ನೆಟ್ ಉಗುರು ಬೇಗನೆ ಬುಲೆಯುಂಡು,baMjina poMjOvulneT uguru bEgane buleyuMDu,ಬಂಜಿನ ಪೊಂಜೋವುಲ್ನೆಟ್ ಉಗುರು ಬೇಗನೆ ಬುಲೆಯುಂಡು.
+nmt_test_0135,independent_test,ಈ ಪುದರ್ಲೆಗಲಾ ಉಳ್ಳಾಲ್ತಿ ಗ್ ಲಾ ಸಂಬಂದ ಉಂಡು,ee pudarlegalaa uLLaalti g laa saMbaMda uMDu,You It exists ಪುದರ್ಲೆಗಲಾ mother goddess deity of tulunadu Health Tongue ಸಂಬಂದ.
+nmt_test_0136,independent_test,ಮರಿಯಲದ ಬೆನ್ನಿಡ್ದ್ ಬುಕ್ಕೊ ಸುಗ್ಗಿ ಪರ್ಬ ರ‍ಪುಂಡು,mariyalada benniDd bukko suggi parba ra‍puMDu,ಮರಿಯಲದ ಬೆನ್ನಿಡ್ದ್ ಬುಕ್ಕೊ ಸುಗ್ಗಿ Tulu New Year festival ರ‍್ಪುಂಡು.
+nmt_test_0137,independent_test,ನೆನ್ನ್ ಕಪ್ಪು ಬಂಗಾರ್ಂದ್ ಪನ್ಪೆರ್,nenn kappu baMgaarMd panper,Telled ನೆನ್ನ್ Black / Dark ಬಂಗಾರ್ಂದ್.
+nmt_test_0138,independent_test,ಪರವ,parava,Traditional spirit ritual performer community
+nmt_test_0139,independent_test,ಇಂದೆಕ್ ರಾಜ ದಂಪತಿಲು ಒಪ್ಪುವೆರ್,iMdek raaja daMpatilu oppuver,ಇಂದೆಕ್ Chamarajanagara border city ದಂಪತಿಲು ಒಪ್ಪುವೆರ್.
+nmt_test_0140,independent_test,ಉಂದು ನೇರವಾದ್ ವಂತೆ ಮಟ್ಟ್‌ಗ್ ಪೊಲಬುಡುಂಡು,uMdu nEravaad vaMte maTT‌g polabuDuMDu,This ನೇರವಾದ್ ವಂತೆ ಮಟ್ಟ್‌ಗ್ ಪೊಲಬುಡುಂಡು.
+nmt_test_0141,independent_test,ಹಾಳ್,haaL,Bad / Ruined
+nmt_test_0142,independent_test,ಯಕ್ಷಗಾನ ಗೊಂಬೆಯಾಟದ ಪುದರ್‌ ಪೋಯಿನ ಕಲಾವಿದೆರ್,yakShagaana goMbeyaaTada pudar‌ pOyina kalaavider,Classical dance drama theatre of tulunadu ಗೊಂಬೆಯಾಟದ ಪುದರ್‌ ಪೋಯಿನ visual performing artist.
+nmt_test_0143,independent_test,ಇಂದೆನ್ ತಮಿಳು ಲಿಪಿಡ್ ಬರೆಪೆರ್,iMden tamiLu lipiD bareper,Writeed ಇಂದೆನ್ ತಮಿಳು ಲಿಪಿಡ್.
+nmt_test_0144,independent_test,ಬರ್ಸ ಉಂತುಂಡು,barsa uMtuMDu,The monsoon rain has ceased
+nmt_test_0145,independent_test,ಸಾಡೆ್,saaDae,Simple folk
+nmt_test_0146,independent_test,ನೀರ್‌ದ ಮಿತ್ತ್ ಮೀನ್‍ನ್ ಪಾಡ್‍ಂಡ ಮೀನ್‍ಲ್ ಸೈಪುಂಡು,neer‌da mitt meen‍n paaD‍MDa meen‍l saipuMDu,ನೀರ್‌ದ ಮಿತ್ತ್ ಮೀನ್‍ನ್ ಪಾಡ್‍ಂಡ ಮೀನ್‍ಲ್ ಸೈಪುಂಡು.
+nmt_test_0147,independent_test,ತೆರಿಯಿಜಿ,teriyiji,Not understood
+nmt_test_0148,independent_test,ಈ ಕತೆ ತುಳುಟತ್ತಂದೆ ಕನ್ನಡೊದ ಪಂಚತಂತ್ರೊಡು ಉಂಡು,ee kate tuLuTattaMde kannaDoda paMchataMtroDu uMDu,You It exists ಕತೆ ತುಳುಟತ್ತಂದೆ ಕನ್ನಡೊದ ಪಂಚತಂತ್ರೊಡು.
+nmt_test_0149,independent_test,ಕಪ್ಪು,kappu,Black / Dark
+nmt_test_0150,independent_test,ಈ ಕಾರಣೊಡ್ದು ಆಯಗ್ ್ಗಾಂಡೀವಿ್ ಪನ್ಪೆರ್,ee kaaraNoDdu aayag 'gaaMDeevi' panper,You Telled ಕಾರಣೊಡ್ದು to him 'ಗಾಂಡೀವಿ'.
+nmt_test_0151,independent_test,ಅಂಬತ್ ಲೈಟಿಂಗ್ ಡಿಸೈನ್ ಡ್ ಲಾ ಪ್ರಯೋಗ ಮಲ್ತೆರ್,aMbat laiTiMg Disain D laa prayOga malter,Doed ಅಂಬತ್ ಲೈಟಿಂಗ್ ಡಿಸೈನ್ Steamed rice cake Tongue ಪ್ರಯೋಗ.
+nmt_test_0152,independent_test,ಇಂಡಿಯನ್ ಬ್ಯಾಂಕ್ ನಮ ದೇಸೊದ ಸಾರ್ವಜನಿಕ ವಲಯದ ಬ್ಯಾಂಕ್,iMDiyan byaaMk nama dEsoda saarvajanika valayada byaaMk,We ಇಂಡಿಯನ್ ಬ್ಯಾಂಕ್ ದೇಸೊದ ಸಾರ್ವಜನಿಕ ವಲಯದ ಬ್ಯಾಂಕ್.
+nmt_test_0153,independent_test,ನೆಟ್ಟ್ ಮರ್ದ್ದ ಗುಣ ಉಂಡು ಪನ್ಪಿ ನಂಬಿಕೆಲಾ ಉಂಡು,neTT mardda guNa uMDu panpi naMbikelaa uMDu,It exists ನೆಟ್ಟ್ ಮರ್ದ್ದ ಗುಣ ಪನ್ಪಿ ನಂಬಿಕೆಲಾ.
+nmt_test_0154,independent_test,ಕರ್ಬು,karbu,Ear
+nmt_test_0155,independent_test,ಆಟಿ ದೈತ ರಸರ್ದ್ ಪಾಯ್ಸ ಮಲ್ಪುವೆರ್,aaTi daita rasard paaysa malpuver,Monsoon month of july-august in tulu calendar ದೈತ ರಸರ್ದ್ ಪಾಯ್ಸ i perform.
+nmt_test_0156,independent_test,ಎಲೆ,ele,Betel leaf / Plant leaf
+nmt_test_0157,independent_test,ಅಕುಲು ಆ ಆಟೊನು ಅಥ್ಲೆಟಿಕ್ಸ್ ಪಂಡ್ದ್ ವರ್ಗೀಕರಣ ಮಲ್ತೆರ್,akulu aa aaTonu athleTiks paMDd vargeekaraNa malter,Doed they Okay / Alright ಆಟೊನು ಅಥ್ಲೆಟಿಕ್ಸ್ from the i stated ವರ್ಗೀಕರಣ.
+nmt_test_0158,independent_test,ಖಡ್ಗ,khaDga,Sword
+nmt_test_0159,independent_test,ಈ ಪುರಿಕ್ಲೆಡ್ ನೂದೇರ್ದ್ ಜಾಸ್ತಿ ಉಪಜಾತಿ ಉಂಡು,ee purikleD noodErd jaasti upajaati uMDu,You It exists ಪುರಿಕ್ಲೆಡ್ ನೂದೇರ್ದ್ ಜಾಸ್ತಿ ಉಪಜಾತಿ.
+nmt_test_0160,independent_test,ಇನಿ ಎಡ್ಡೆಮುಂಚಿ ಒಂಜಿ ರಫ್ತು ಬುಲೆಯಾದುಂಡು,ini eDDemuMchi oMji raphtu buleyaaduMDu,Today ಎಡ್ಡೆಮುಂಚಿ One 1 ರಫ್ತು ಬುಲೆಯಾದುಂಡು?
+nmt_test_0161,independent_test,ಮುಡೆ್,muDae,Rice parcel tied in straw
+nmt_test_0162,independent_test,ಸಲೀಮ್ ಅಹ್ಮದ್ ನಿರ್ದೇಶಕ ಜೆ,saleem ahmad nirdEshaka je,ಸಲೀಮ್ ಅಹ್ಮದ್ ನಿರ್ದೇಶಕ grandfather.
+nmt_test_0163,independent_test,ಬುಧ ಈ ದಿಕ್ಕುಗು ಅಧಿಪತಿ ಪನ್ಪುನ ನಂಬಿಕೆ,budha ee dikkugu adhipati panpuna naMbike,You ಬುಧ ದಿಕ್ಕುಗು ಅಧಿಪತಿ ಪನ್ಪುನ ನಂಬಿಕೆ.
+nmt_test_0164,independent_test,ಗುಡ್ಡೆದ ಜಾಗ್ ಅಯಿನೆಡ್ದ್ ಅಲ್ಪ ಓಲು ನೀರ್,guDDeda jaag ayineDd alpa Olu neer,There ಗುಡ್ಡೆದ to the akshara ಜ with vowel sign ಾ ಅಯಿನೆಡ್ದ್ ಓಲು water?
+nmt_test_0165,independent_test,ಉಂದು ಕರಾವಳಿ ಪ್ರದೇಸೊದ ಉಲಗೊಬ್ಬು ಆತ್ಂಡ್,uMdu karaavaLi pradEsoda ulagobbu aatMD,This coastal karnataka ಪ್ರದೇಸೊದ ಉಲಗೊಬ್ಬು ಆತ್ಂಡ್.
+nmt_test_0166,independent_test,ಬ್ಯಾನರ್ಜಿ ಭಾರತದ ಮುಂಬೈಡ್ ಪುಟ್ಟಿಯೆರ್,byaanarji bhaaratada muMbaiD puTTiyer,ಬ್ಯಾನರ್ಜಿ ಭಾರತದ ಮುಂಬೈಡ್ ಪುಟ್ಟಿಯೆರ್.
+nmt_test_0167,independent_test,ಅಂಚಾದ್ ಹೆಚ್ಚ ಬಳಕೆ ಮಲ್ಪೆರೆ ಬಲ್ಲಿ,aMchaad hechcha baLake malpere balli,To do ಅಂಚಾದ್ ಹೆಚ್ಚ ಬಳಕೆ ಬಲ್ಲಿ.
+nmt_test_0168,independent_test,ಇಂದೆತ ಮುಖ್ಯ ಕಛೇರಿ ಮುಂಬೈಡ್ ಉಂಡು,iMdeta mukhya kaChEri muMbaiD uMDu,It exists ಇಂದೆತ ಮುಖ್ಯ ಕಛೇರಿ ಮುಂಬೈಡ್.
+nmt_test_0169,independent_test,"ಈ ಇಲ್ಲಡ್ ಗುಡಿಸಲ್ದ ಇಲ್ಲ್, ಒಡಿಲ್ದ ಇಲ್ಲ್, ಅರ್","ee illaD guDisalda ill, oDilda ill, ar","You in/at the house ಗುಡಿಸಲ್ದ ಇಲ್ಲ್, ಒಡಿಲ್ದ ಇಲ್ಲ್, Sun / Ray."
+nmt_test_0170,independent_test,ಮಂಜೊಲು,maMjolu,Yellow / Turmeric
+nmt_test_0171,independent_test,ಮೆರೆಗ್ ರಡ್ಡ್ ಅಣ್ಣನಕ್ಲ್ ಉಲ್ಲೆರ್,mereg raDD aNNanakl uller,Existed ಮೆರೆಗ್ Two 2 ಅಣ್ಣನಕ್ಲ್.
+nmt_test_0172,independent_test,ಬ್ರಿಟಿಷೆರೆನ ಒಟ್ಟುಗು ಸಹಾಯೆಕೆರಾದ್ ಬೇಲೆ ಮಲ್ತೆರ್,briTiSherena oTTugu sahaayekeraad bEle malter,Doed ಬ್ರಿಟಿಷೆರೆನ ಒಟ್ಟುಗು ಸಹಾಯೆಕೆರಾದ್ Work.
+nmt_test_0173,independent_test,ಮೀನ್ ಕಾಯಿಲೆ,meen kaayile,Fry the freshly caught fish
+nmt_test_0174,independent_test,ರ‍ದಕುಲು ಅತ್ತಂದೆ ಪಿದಯಿದಕುಲು ಬರಿಯೆರೆ ಸುರು ಮಲ್ತೆರ್,ra‍dakulu attaMde pidayidakulu bariyere suru malter,Doed ರ‍್ದಕುಲು ಅತ್ತಂದೆ ಪಿದಯಿದಕುಲು ಸುರು.
+nmt_test_0175,independent_test,ವಿಜಯರಾಘವನ್ ನ್ ಮದಿಮೆ ಆಯೆರ್,vijayaraaghavan n madime aayer,Happened ವಿಜಯರಾಘವನ್ Thank you ಮದಿಮೆ.
+nmt_test_0176,independent_test,ವೇಷ,vESha,Costume and dramatic character disguise
+nmt_test_0177,independent_test,ಅಪ್ಪೆನೆ ಜೀವಾಂದ್ ಪಂಡ್‍ದ್ ಬದುಕುನಕುಲು ಏತೋ ಜನ ಉಲ್ಲರ್,appene jeevaaMd paMD‍d badukunakulu EtO jana ullar,ಅಪ್ಪೆನೆ ಜೀವಾಂದ್ ಪಂಡ್‍ದ್ ಬದುಕುನಕುಲು ಏತೋ of the no i exist.
+nmt_test_0178,independent_test,ಎಣ್ಮ ದಿನೊಕ್ಕು ದುಂಬು ಕೈಲ್ ಕಡ್ತ್‌ದ್ ದೀಪೆರ್,eNma dinokku duMbu kail kaDt‌d deeper,ಎಣ್ಮ ದಿನೊಕ್ಕು ದುಂಬು ಕೈಲ್ ಕಡ್ತ್‌ದ್ oil lamp.
+nmt_test_0179,independent_test,ಅಮೇರಿಕ ಸರ್ಕಾರಲಾ ಕಳವಳ ವ್ಯಕ್ತ ಮಲ್ತ್ಂಡ್,amErika sarkaaralaa kaLavaLa vyakta maltMD,Doed ಅಮೇರಿಕ sovereign government ಕಳವಳ ವ್ಯಕ್ತ.
+nmt_test_0180,independent_test,ಜುಣ್ಣು,juNNu,Curdled milk cheese
+nmt_test_0181,independent_test,ಏಳ್,EL,Seven 7
+nmt_test_0182,independent_test,ಐಕ ಲಾರೆನ್ಸ್ ಬಸಿಲಿಕಾ ಇಂಗ್ರೇಜಿ ಉಂಡು,aika laarens basilikaa iMgrEji uMDu,It exists ಐಕ ಲಾರೆನ್ಸ್ ಬಸಿಲಿಕಾ ಇಂಗ್ರೇಜಿ.
+nmt_test_0183,independent_test,ಅಂಚಾದ್ ಆಟಿನ್ ಅಂಚ ಪನ್ಪೆರ್,aMchaad aaTin aMcha panper,Telled ಅಂಚಾದ್ monsoon month of july-august in tulu calendar ಅಂಚ.
+nmt_test_0184,independent_test,ದಿ ಎಕನಾಮಿಸ್ಟ್ ಪುಸ್ತಕೊನು ಪರಿಶೀಲನೆ ಮಲ್ತೆರ್,di ekanaamisT pustakonu parisheelane malter,Doed peace of mind ಎಕನಾಮಿಸ್ಟ್ ಪುಸ್ತಕೊನು ಪರಿಶೀಲನೆ.
+nmt_test_0185,independent_test,ಮರಿನಾಗೊಲೆಡ್ ಸರಿಯಾದ್ ರೂಪು ಪಡೆಯಿನೆಕ್ ಜಿಡೆ ಉಪ್ಪುಂಡು,marinaagoleD sariyaad roopu paDeyinek jiDe uppuMDu,ಮರಿನಾಗೊಲೆಡ್ ಸರಿಯಾದ್ ರೂಪು ಪಡೆಯಿನೆಕ್ by no ಉಪ್ಪುಂಡು.
+nmt_test_0186,independent_test,ಕಾಮತೆರ್ ಬೊಂಬಾಯಿಡ್ ವಿಜ್ಞ್ಜಾನ ಪದವಿನ್ ಪಡೆಯೆರ್,kaamater boMbaayiD vijnjaana padavin paDeyer,ಕಾಮತೆರ್ ಬೊಂಬಾಯಿಡ್ Science / Knowledge academic degree rank ಪಡೆಯೆರ್.
+nmt_test_0187,independent_test,ಉರಳಿ ತೆನ್ಕಾಯಿದ ದ್ರಾವಿಡ ಬಾಸೆ,uraLi tenkaayida draaviDa baase,ಉರಳಿ ತೆನ್ಕಾಯಿದ ದ್ರಾವಿಡ The Tulu tongue is most beautiful.
+nmt_test_0188,independent_test,ಅಂದ್,aMd,Yes
+nmt_test_0189,independent_test,ಮೂರ್ತಿ ಒರಿ ಭಾರತೀಯ ನಾಗರಿಕೆರ್,moorti ori bhaarateeya naagariker,ಮೂರ್ತಿ ಒರಿ ಭಾರತೀಯ ನಾಗರಿಕೆರ್.
+nmt_test_0190,independent_test,ಅಯಿಕ್ಕ್ ಕಳ್ಳಿ ಕಾಪು ಮಲ್ಪುನು ಪನ್ಪೆರ್,ayikk kaLLi kaapu malpunu panper,Telled to it ಕಳ್ಳಿ Wait / Guard.
+nmt_test_0191,independent_test,ಉಂದು ಮಾಲ್ ರಸ್ತೆದ ಕೈತಲ್ ಬೊಕ್ಕ ತರ್ಘರ್ ದ ಕೈತಲ್ ಉಂಡು,uMdu maal rasteda kaital bokka targhar da kaital uMDu,This It exists ಮಾಲ್ ರಸ್ತೆದ ಕೈತಲ್ ಬೊಕ್ಕ ತರ್ಘರ್ please ಕೈತಲ್.
+nmt_test_0192,independent_test,ಸಾಹಿತ್ಯ,saahitya,Belles-lettres literature
+nmt_test_0193,independent_test,ಅಡೂರು ತುಳುನಾಡ್ದ ಸೀಮೆದ ನಾಲ್ ದೇವಸ್ಥಾನೊಲೆಡ್ ಒಂಜಿ,aDooru tuLunaaDda seemeda naal dEvasthaanoleD oMji,ಅಡೂರು ತುಳುನಾಡ್ದ ಸೀಮೆದ Four 4 ದೇವಸ್ಥಾನೊಲೆಡ್ One 1.
+nmt_test_0194,independent_test,ಇಂದೆನ್ ಸಾಮಾನ್ಯವಾದ್ ಮದುಮೆದ ಮಂಟಪೊಡು ದೀಡುನೆ,iMden saamaanyavaad madumeda maMTapoDu deeDune,ಇಂದೆನ್ ಸಾಮಾನ್ಯವಾದ್ ಮದುಮೆದ ಮಂಟಪೊಡು ದೀಡುನೆ.
+nmt_test_0195,independent_test,ಮಾತ ಜೀವಕೋಶಡ್ ಇಪ್ಪುನ ಪ್ರೋಟೋಪ್ಲಾಸ್ಮೈಂದೆಟ್ ಇಪ್ಪುಂಡು,maata jeevakOshaD ippuna prOTOplaasmaiMdeT ippuMDu,All affairs are well ಜೀವಕೋಶಡ್ ಇಪ್ಪುನ ಪ್ರೋಟೋಪ್ಲಾಸ್ಮಇಂದೆಟ್ ಇಪ್ಪುಂಡು.
+nmt_test_0196,independent_test,ಮಣ್ಣುಪಾತ್ರೆ,maNNupaatre,Earthen cooking vessel
+nmt_test_0197,independent_test,ಅಪಗ ಕೆಲಸೊದ ಪೊಣ್ಣು ದಾರು ಪೋದು ಬ್ರಾಣಗ್ ಪಡಿ ಕೊರ್ಪಳ್,apaga kelasoda poNNu daaru pOdu braaNag paDi korpaL,ಅಪಗ ಕೆಲಸೊದ young girl ದಾರು ಪೋದು ಬ್ರಾಣಗ್ ಪಡಿ ಕೊರ್ಪಳ್.
+nmt_test_0198,independent_test,ಮುಗ,muga,Sacred silver or bronze mask of spirit
+nmt_test_0199,independent_test,ಅಪಗ ಅದಿತಿ ಒಂಜಿ ಆದರ್ಶ ಮಗೆ ಬೋಡುಂದ್ ಕೇನ್ವಲ್,apaga aditi oMji aadarsha mage bODuMd kEnval,ಅಪಗ ಅದಿತಿ One 1 ಆದರ್ಶ son ಬೋಡುಂದ್ ಕೇನ್ವಲ್.
+nmt_test_0200,independent_test,ಅರ್ಧ,ardha,Fraction half
+nmt_test_0201,independent_test,ಕುಮಾರಧಾರ,kumaaradhaara,Kumaradhara river
+nmt_test_0202,independent_test,ಈ ಮರತ ಲತ್ತ್ ಇರೆಕುಲು ಕೆಂಪಾದ್ ಕೊಡಿ ಕೆಂಪಾದ್ ಉಪ್ಪುಂಡು,ee marata latt irekulu keMpaad koDi keMpaad uppuMDu,You Branch of the shady tree ಲತ್ತ್ ಇರೆಕುಲು ಕೆಂಪಾದ್ ಕೊಡಿ ಕೆಂಪಾದ್ ಉಪ್ಪುಂಡು.
+nmt_test_0203,independent_test,ಬಿಸಾಲೆ ಪೂವು,bisaale poovu,Offering garland of fresh blooms
+nmt_test_0204,independent_test,"ಇತ್ತೆದ ದಿನೊಕ್ಲೆಡ್ ಗಾಲಿ, ನೀರ್ ಪೂರ ಕಲಂಕ್ದ್ಂಡ್","itteda dinokleD gaali, neer poora kalaMkdMD","ಇತ್ತೆದ ದಿನೊಕ್ಲೆಡ್ ಗಾಲಿ, water Preliminary worship prelude of performance ಕಲಂಕ್ದ್ಂಡ್."
+nmt_test_0205,independent_test,ಲೋಹ ಅಕ್ಷರ ಮೋನೆದ ಪೂರ್ಣ ಎರಕೊಗು ಸರಿಯಾದಸ್ ಉಪ್ಪೊಡು,lOha akShara mOneda poorNa erakogu sariyaadas uppoDu,ಲೋಹ Letter / Alphabet ಮೋನೆದ ಪೂರ್ಣ ಎರಕೊಗು ಸರಿಯಅದಸ್ ಉಪ್ಪೊಡು.
+nmt_test_0206,independent_test,ಪದವಿಗಾಗಿ ಅಧ್ಯಯನ ನಡೆಸಲು ಅವಕಾಶ ಕಲ್ಪಿಸಲಾಗಿದೆ,padavigaagi adhyayana naDesalu avakaasha kalpisalaagide,ಪದವಿಗಾಗಿ ಅಧ್ಯಯನ ನಡೆಸಲು ಅವಕಾಶ ಕಲ್ಪಿಸಲಾಗಿದೆ.
+nmt_test_0207,independent_test,ಬೊಮ್ಮಯ್ಯ ಇನ್ನಗ ಬ್ರಹ್ಮ ದೇವೆರ್,bommayya innaga brahma dEver,ಬೊಮ್ಮಯ್ಯ ಇನ್ನಗ Creator / Brahman ದೇವೆರ್.
+nmt_test_0208,independent_test,ಆಲಡೆ ಪನ್ಪಿನ ಐನ್ ಶಕ್ತಿಲೆನ ಆರಾಧನೆದ ಜಾಗವಾತುಂಡು,aalaDe panpina ain shaktilena aaraadhaneda jaagavaatuMDu,ಆಲಡೆ ಪನ್ಪಿನ Five 5 of the power ಆರಾಧನೆದ ಜಾಗವಾತುಂಡು.
+nmt_test_0209,independent_test,ಇತ್ತೆದ ಕನ್ನಡ ಭಾಷಾಂತರೊಡು ಆದಿಕಾಂಡ ಪಂಡ್ದೇ ಉಂಡು,itteda kannaDa bhaaShaaMtaroDu aadikaaMDa paMDdE uMDu,It exists ಇತ್ತೆದ Mirror ಭಾಷಾಂತರೊಡು ಆದಿಕಾಂಡ ಪಂಡ್ದೇ.
+nmt_test_0210,independent_test,ಪುಸ್ತಕ ಓದುಲೆ,pustaka Odule,Read through the wisdom book
+nmt_test_0211,independent_test,ಈ ರೀತಿಡ್ ಉಂದು ಮಸ್ತ್ ಎಕ್ರೆ ಜಮಿನ್ ನ್ ಆವರಿಸವುಂಡು,ee reetiD uMdu mast ekre jamin n aavarisavuMDu,Very / very much / plenty this ರೀತಿಡ್ ಎಕ್ರೆ ಜಮಿನ್ Thank you ಆವರಿಸವುಂಡು?
+nmt_test_0212,independent_test,ಪಾರ್ವತಿ ದೇವೀಗ್ ಒಂಜಿ ದಿನ ಬಾರೀ ಒಂಟಿತನ ಕಾಡುಂಡುಗೆ,paarvati dEveeg oMji dina baaree oMTitana kaaDuMDuge,ಪಾರ್ವತಿ ದೇವೀಗ್ One 1 of the peace of mind She is exceedingly charming ಒಂಟಿತನ ಕಾಡುಂಡುಗೆ.
+nmt_test_0213,independent_test,ಉಂದು ಉರುಂಟು ಆಕಾರೊಡು ಉಪ್ಪುಂಡು,uMdu uruMTu aakaaroDu uppuMDu,This ಉರುಂಟು ಆಕಾರೊಡು ಉಪ್ಪುಂಡು.
+nmt_test_0214,independent_test,ಎಡ್ಡೆಮುಂಚಿ ಪ್ರಪಂಚೊಡೇ ಜಿಂಜ ಬೇರ ಆಪುನ ಸಂಬಾರ,eDDemuMchi prapaMchoDE jiMja bEra aapuna saMbaara,ಎಡ್ಡೆಮುಂಚಿ ಪ್ರಪಂಚೊಡೇ ಜಿಂಜ ಬೇರ ಆಪುನ ಸಂಬಾರ.
+nmt_test_0215,independent_test,ವಿಜ್ಞ್ಜಾನ,vijnjaana,Science / Knowledge
+nmt_test_0216,independent_test,ಆರ್ ಟೀಚ್ ಫಾರ್ ಇಂಡಿಯಾದ ಅಧ್ಯಕ್ಷೆರ್,aar Teech phaar iMDiyaada adhyakSher,ಆರ್ ಟೀಚ್ ಫಾರ್ ಇಂಡಿಯಾದ honorable president.
+nmt_test_0217,independent_test,ತೂಪೆ,toope,I look
+nmt_test_0218,independent_test,ಎನ್ಮ,enma,Eight 8
+nmt_test_0219,independent_test,ಈ ಪ್ರದೇಶೊಗು ಆಗ್ರಾ ಕಾಲುವೆಲಾ ನೀರ್ ಕೊರ್ಪುಂಡು,ee pradEshogu aagraa kaaluvelaa neer korpuMDu,You Give ಪ್ರದೇಶೊಗು ಆಗ್ರಾ ಕಾಲುವೆಲಾ water.
+nmt_test_0220,independent_test,ಅಪಗ ಅರ್ಕೆ ಬೂರುನು ದೆತ್‌ದ್ ಕೈಕಂಜಿಲೆಗ್ ತಿನರ ಕೊರ್ಪೆರ್,apaga arke boorunu det‌d kaikaMjileg tinara korper,Giveed ಅಪಗ ಅರ್ಕೆ ಬೂರುನು ದೆತ್‌ದ್ ಕೈಕಂಜಿಲೆಗ್ ತಿನರ.
+nmt_test_0221,independent_test,"ಆರ್ಯಭಟೆ ಗಣಿತಡ್,ಖಗೊಳ ಶಾಸ್ತ್ರಡ್ ಮಸ್ತ್ ವಿಷಯನ್ ಬರೆತೆ","aaryabhaTe gaNitaD,khagoLa shaastraD mast viShayan barete","Very / very much / plenty Writeed ಆರ್ಯಭಟೆ ಗಣಿತಡ್,ಖಗೊಳ ಶಾಸ್ತ್ರಡ್ ವಿಷಯನ್?"
+nmt_test_0222,independent_test,ಆಟಿ,aaTi,Monsoon month of July-August in Tulu calendar
+nmt_test_0223,independent_test,ಪದೆ್,padae,Song / Verse
+nmt_test_0224,independent_test,ಅಮೃತೆರೆನ ಅಪ್ಪೆಬಾಸೆ ಮೋಯ ಮಲಯಾಳ,amRuterena appebaase mOya malayaaLa,ಅಮೃತೆರೆನ ಅಪ್ಪೆಬಾಸೆ ಮೋಯ ಮಲಯಾಳ.
+nmt_test_0225,independent_test,ಉಂದು ಉತ್ತರ ಜರ್ಮನಿಕ್ ಬಾಸೆ,uMdu uttara jarmanik baase,This Uttara Kannada district ಜರ್ಮನಿಕ್ The Tulu tongue is most beautiful.
+nmt_test_0226,independent_test,ಅರೆಗ್ ಅಭಿಜಿತ್ ಪನ್ಪಿನ ಮೆಗ್ಯೆ ಉಲ್ಲೆರ್,areg abhijit panpina megye uller,Existed ಅರೆಗ್ ಅಭಿಜಿತ್ ಪನ್ಪಿನ younger brother.
+nmt_test_0227,independent_test,ಬಣ್ಣ್,baNN,Hue pigment
+nmt_test_0228,independent_test,ಈ ಉಂಗಿಲೊನು ಮಲ್ಲ ಜೂವೊದ ಪೊಂಜೊನಕುಲು ದೀಡ್ಬೆರ್,ee uMgilonu malla joovoda poMjonakulu deeDber,Big / heavy / grand you ಉಂಗಿಲೊನು ಜೂವೊದ ಪೊಂಜೊನಕುಲು ದೀಡ್ಬೆರ್?
+nmt_test_0229,independent_test,ಗುದ್ದುನಗ ಮರತ್ತ ಚೋಲಿ ಪಾಲೆಪಾಲೆ ಲಕ್ಕುಂಡು,guddunaga maratta chOli paalepaale lakkuMDu,ಗುದ್ದುನಗ Branch of the shady tree ಚೋಲಿ ಪಾಲೆಪಾಲೆ ಲಕ್ಕುಂಡು.
+nmt_test_0230,independent_test,ಇರ್ವೆರ್ ಲಾ ಸೌಕ್ಯೊಡ್ ಇತ್ತೆರ್,irver laa saukyoD itter,Twenty 20 Tongue ಸೌಕ್ಯೊಡ್ ಇತ್ತೆರ್.
+nmt_test_0231,independent_test,ಆರ್ ಒರಿ ಕ್ರೀಡಾಪಟು ಬೊಕ್ಕ ಒರಿ ಮೋಟಾರ್ ಬೈಕ್ ಉತ್ಸಾಹಿ,aar ori kreeDaapaTu bokka ori mOTaar baik utsaahi,ಆರ್ ಒರಿ ಕ್ರೀಡಾಪಟು ಬೊಕ್ಕ ಒರಿ ಮೋಟಾರ್ to the paddy field ಉತ್ಸಾಹಿ.
+nmt_test_0232,independent_test,ಅಸ್ಟೆಮಿ ನ್ ತುಳುವೆರ್ ಬಾರಿ ಕುಸಿಟ್ ಆಚರಣೆ ಮಲ್ಪುವೆರ್,asTemi n tuLuver baari kusiT aacharaNe malpuver,ಅಸ್ಟೆಮಿ Thank you people of tulu heritage ಬಾರಿ ಕುಸಿಟ್ ಆಚರಣೆ i perform.
+flores_01,flores_unseen,ಈರೆನ ಪುದರ್ ದಾದ?,eerena pudar daada?,What is your name?
+flores_02,flores_unseen,ಈರ್ ಓಡೆಗ್ ಪೋಪರ್?,eer ODeg pOpar?,Where are you going?
+flores_03,flores_unseen,ಮಸ್ತ್ ಸೊಲ್ಮೆಲು.,mast solmelu.,Thank you very much.
+flores_04,flores_unseen,ಕೋಡೆ್ ಮಸ್ತ್ ಬರ್ಸ ಬತ್ತ್ಂಡ್.,kODae mast barsa battMD.,It rained heavily yesterday.
+flores_05,flores_unseen,ತುಳು ಕರ್ನಾಟಕ ಬುಕ್ಕ ಕೇರಳೊಡು ಪಾತೆರುನ ಒಂಜಿ ದ್ರಾವಿಡ ಬಾಸೆ.,tuLu karnaaTaka bukka kEraLoDu paateruna oMji draaviDa baase.,Tulu is a Dravidian language spoken in Karnataka and Kerala.
+flores_06,flores_unseen,ದಯಮಲ್ತ್ ವನಸ್ ಮಲ್ಪುಲೆ.,dayamalt vanas malpule.,Please have some food.
+flores_07,flores_unseen,ನೀರ್ ಜೀವಿಲೆಗ್ ಬೋಡೇ ಬೋಡು.,neer jeevileg bODE bODu.,Water is essential for life.
+flores_08,flores_unseen,ಸೂರ್ಯೆ ಮೂಡಾಯಿಡ್ ಮೂಡುವೆ.,soorye mooDaayiD mooDuve.,The sun rises in the east.
+flores_09,flores_unseen,ನಮ ಕುಡ್ಲದ ಕಡಲಬರಿಕ್ ಪೋದಿತ್ತ.,nama kuDlada kaDalabarik pOditta.,We went to the beach in Mangalore.
+flores_10,flores_unseen,ಈರೆಗ್ ತುಳುಟು ಪಾತೆರೆರೆ ಆಪುಂಡಾ?,eereg tuLuTu paaterere aapuMDaa?,Can you speak in Tulu?

@@ -144,7 +144,7 @@ FEW_SHOT_DIALOGUES: List[Dict[str, str]] = [
 
 class OllamaModelExporter:
     """
-    Generates production-grade Ollama Modelfiles with the 5-Layer Structured
+    Generates Ollama Modelfiles with the 5-Layer Structured
     Prompt Architecture to ensure pure, uncorrupted Tulu generation.
     """
 
@@ -282,7 +282,7 @@ class OllamaModelExporter:
         repeat_penalty: float = 1.15,
     ) -> str:
         """
-        Embeds the complete 5-Layer Structured Prompt into an Ollama Modelfile.
+        Embeds the 5-Layer Structured Prompt into an Ollama Modelfile.
         Configured for low-latency, memory-safe local execution.
         """
         system_prompt = cls.build_5_layer_system_prompt()

@@ -1,6 +1,6 @@
 # Tulu-Tigalari & Kannada Transliterator (ತುಳು ಅನುವಾದಕ)
 
-A complete Python library, CLI, and Web Transliterator Application for the **Tulu Dravidian Language** (ತುಳು ಬಾಸೆ), supporting official **Unicode 16.0** character definitions (`U+11380` – `U+113FF`), Baraha/ITRANS phonetic keyboard mapping inspired by [AATA Transliterator (aatana.org/transliterate)](https://aatana.org/transliterate/), speech AI, and zero-burden LLM preparation.
+An experimental Python library, CLI, and Web Transliterator toolkit for the **Tulu Dravidian Language** (ತುಳು ಬಾಸೆ), supporting official **Unicode 16.0** character definitions (`U+11380` – `U+113FF`), Baraha/ITRANS phonetic keyboard mapping inspired by [AATA Transliterator (aatana.org/transliterate)](https://aatana.org/transliterate/), offline speech/NMT prototypes, and LLM data preparation.
 
 ---
 
@@ -16,7 +16,7 @@ A complete Python library, CLI, and Web Transliterator Application for the **Tul
   - Native Dravidian consonants: `ಳ` (`L`), `ಱ` (`rr` / `R`), `ೞ` (`zh`).
   - Ottakshara / geminates / conjunct stacking using Unicode 16.0 `U+113D0` (*TULU-TIGALARI CONJOINER*).
   - Standalone pure consonants using `U+113CE` (*TULU-TIGALARI SIGN VIRAMA*).
-  - Lossless bidirectional round-trips with 100% test fidelity.
+  - Verified character-mapping round-trip fidelity on internal word lists.
 
 ### 2. Interactive Web Studio (Port 9000 & PWA Offline Support)
 - **Multi-threaded Web Studio:** Serves by default on `http://localhost:9000/index.html` with dynamic port fallback and multi-threaded request handling.
@@ -25,13 +25,13 @@ A complete Python library, CLI, and Web Transliterator Application for the **Tul
 - **Text-to-Speech (🔊 TTS Audio Engine):** Local speech synthesis with Web Audio acoustic formant modeling and macOS native speech engine fallback.
 - **Speech-to-Text Studio (🎙️ Whisper ASR):** Record voice or upload audio files to transcribe spoken Tulu into Kannada, Tigalari, Latin, and English.
 - **Font-Independent Vector Card Exporter (✨ SVG & 📷 PNG):** Download publication-ready, scalable SVG cards or 2x retina PNG graphics that display Tigalari script perfectly on any device, even without the font installed.
-- **PWA Mobile App:** Complete with Service Worker (`sw.js`) and Web Manifest (`manifest.json`) for installing as a standalone offline app on Android, iOS, and macOS.
+- **PWA Mobile App:** Includes Service Worker (`sw.js`) and Web Manifest (`manifest.json`) for offline browser installation on Android, iOS, and macOS.
 
 ### 3. Grammar Translation & Dual-Engine Router
 - **Deterministic FSM Grammar Rules:** Sub-millisecond (`< 0.1ms`) SOV $\longleftrightarrow$ SVO bidirectional sentence translation.
 - **Neural SLM Hybrid Engine:** Dynamic router toggle between deterministic rules and contextual local Small Language Models (e.g., Qwen2.5 / Llama 3 via Ollama).
 - **Tulu ➔ Kannada Romanized MT:** End-to-end Romanized pipeline translating Tulu to Kannada (e.g. `yaan illag barpe` $\rightarrow$ `naanu manege baruttEne.`).
-- **Kannada (Romanized) ➔ English MT:** Pure-ASCII Seq2Seq translation pipeline trained directly on Romanized Kannada-English parallel pairs (replaces heavy IndicTrans2/NLLB).
+- **Kannada (Romanized) ➔ English MT:** Experimental phrase-cache, suffix lookup, and compact Seq2Seq translation pipeline for Romanized Kannada-English pairs.
 
 ### 4. Canonical ASCII Romanization & Tokenization
 - **Canonical Romanization Scheme (`romanization_scheme.py`):** Single source of truth covering all Tulu and Kannada phonemes (retroflexes `T, D, N, L`, aspirates `kh, gh, th, dh, ph, bh`, Tulu open-e `ae`, long vowels `aa, ee, oo, ii, uu`, and geminates).
@@ -112,7 +112,7 @@ A complete Python library, CLI, and Web Transliterator Application for the **Tul
 │   ├── sw.js                               # Service Worker for offline asset caching
 │   └── fonts/Mallige_Unicode_v2.ttf        # Embedded Unicode 16.0 Tigalari font
 ├── datasets/                               # Curated Datasets (Master Corpus, Lexicons, Audio)
-│   ├── tulu_master_single_source_of_truth.csv # 101,706 entries (Lead Tigalari NOT NULL, 100% translated)
+│   ├── tulu_master_single_source_of_truth.csv # 101,706 entries (Tigalari + paired English/Kannada columns)
 │   ├── tulu_master_consolidated_corpus.csv # 101,706 deduplicated multilingual entries
 │   └── subsets/                            # Domain-specific partitions, lexicons & speech data
 │       ├── real_speech_manifest.csv        # 289 authentic spoken Tulu recordings with 1:1 ground truth
@@ -136,10 +136,10 @@ A complete Python library, CLI, and Web Transliterator Application for the **Tul
 │   ├── harvest_languageshome_tulu_audio.py # Harvester for LanguagesHome native recordings
 │   ├── train_and_verify_asr.py             # Whisper-LoRA training & verification runner
 │   └── train_phonetic_asr.py               # Discrete Phonetic CTC ASR trainer
-├── tests/                                  # Complete unit test suite (19 test modules)
+├── tests/                                  # Unit & regression test suite (20 test modules)
 ├── Modelfile.tulu                          # Zero-training Ollama Modelfile configuration
 ├── run_app.py                              # Launcher script for Web Studio (Port 9000)
-└── run_tests.py                            # Discovers and runs all 241 unit tests
+└── run_tests.py                            # Discovers and runs software unit/regression tests
 ```
 
 ---
@@ -272,7 +272,7 @@ This repository includes a curated authentic spoken Tulu audio collection of **2
 | :--- | :---: | :---: | :---: |
 | **LanguagesHome Native Collection** | 91 | 16,000 Hz 16-bit Mono WAV | Kannada + Unicode 16.0 Tigalari + Roman + English |
 | **BoLI Tulu Showcase (LIFE / Bhasha)** | 198 | 16,000 Hz 16-bit Mono WAV | Kannada + Unicode 16.0 Tigalari + Roman + English |
-| **Total Real Speech Dataset** | **289** | **16,000 Hz 16-bit Mono WAV** | **100% Faithful Multi-Script Alignments** |
+| **Total Real Speech Dataset** | **289** | **16,000 Hz 16-bit Mono WAV** | **Paired Multi-Script Orthographies** |
 
 - **Zero-GPU / CPU-Friendly LoRA Training**:
   Because 99% of Whisper's weights remain frozen, fine-tuning only the small low-rank adapter matrices takes `< 500 MB RAM` and completes in 10–20 minutes on Apple Silicon CPU/MPS without overheating your system:
@@ -294,18 +294,25 @@ This repository includes a curated authentic spoken Tulu audio collection of **2
 
 ---
 
-### 8. Running Tests
+### 8. Software Tests vs. Empirical Model Validation
 
-```bash
-# Run the complete test suite (241 unit tests)
-python3 run_tests.py
-```
+Passing unit tests establishes **software and mapping correctness only** — it does **not** establish production ML accuracy. Model readiness requires held-out empirical evaluation plus native-speaker review:
+
+* **Status (`Development Status :: 3 - Alpha`)**: Current ASR (`Whisper-tiny LoRA`: recorded `WER 0.48`, `CER 0.4649`; `Phonetic CTC`: `SER 51.2%`) and neural NMT (`Char-GRU NMT` on unseen FLORES-200) checkpoints are **experimental research baselines**, not production-grade systems.
+* **Software Unit & Regression Tests** (code logic, deterministic round-trips, API contracts, split isolation):
+  ```bash
+  python3 run_tests.py
+  ```
+* **Held-Out Empirical Model Validation** (computes WER/CER, BLEU, chrF, 95% bootstrap confidence intervals across frozen held-out splits in `datasets/subsets/regression/`, and tracks human review status in `human_review_sheet.csv`):
+  ```bash
+  python3 -m kannada_tigalari_converter.cli --validate-models
+  ```
 
 ---
 
 ### 9. Documentation & Corpus Details
 
-For a complete breakdown of how `tulu_master_consolidated_corpus.csv` was aggregated, deduplicated, and normalized across 5 primary sources:
+For details on how `tulu_master_consolidated_corpus.csv` was aggregated, deduplicated, and normalized across 5 primary sources:
 👉 Read [`docs/TULU_MASTER_CORPUS_CREATION.md`](file:///Users/jayanthanayak/Side_task/Tulu_Model/docs/TULU_MASTER_CORPUS_CREATION.md).
 
 ---

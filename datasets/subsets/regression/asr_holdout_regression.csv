@@ -1,0 +1,30 @@
+sample_id,audio_path,duration_sec,tulu_kannada,tulu_tigalari,tulu_latin,english_translation,source
+boli_AUD-67BA5,datasets/subsets/real_speech_data/boli_tulu/AUD-67BA5.wav,5.76,ಅನ್ ಉದ್ಧತ್ ಪೋರ್ಲಾ ದಿತ್,𑎀𑎥𑏎 𑎄𑎣𑏐𑎤𑎡𑏎 𑎦𑏇𑎬𑏐𑎭𑎸 𑎣𑎹𑎡𑏎,an uddhat pOrlaa dit,The boy was tall and fair.,BoLI Tulu Translation Showcase
+langhome_082,datasets/subsets/real_speech_data/languageshome/langhome_082.wav,1.41,"ಅಂದ್, ಖಂಡಿತ","𑎀𑏌𑎣𑏎, 𑎓𑏌𑎞𑎹𑎡","aMd, khaMDita","Yes, of course.",LanguagesHome Native Tulu Collection
+boli_AUD-975F5,datasets/subsets/real_speech_data/boli_tulu/AUD-975F5.wav,4.0,ಅಕ್ಲು ಇಂಕ್ಲೆನು ಮೊಕೆ ಮಣ್ಪೂವರು,𑎀𑎒𑏐𑎭𑎻 𑎂𑏌𑎒𑏐𑎭𑏁𑎥𑎻 𑎪𑏆𑎒𑏁 𑎪𑎠𑏐𑎦𑎼𑎮𑎬𑎻,aklu iMklenu moke maNpoovaru,They love us.,BoLI Tulu Translation Showcase
+boli_AUD-23483,datasets/subsets/real_speech_data/boli_tulu/AUD-23483.wav,4.72,ಇಂಕ್ಲೋ ಸಂತೆಗೆ ಪೊಹಂತಿಲೋ,𑎂𑏌𑎒𑏐𑎭𑏇 𑎱𑏌𑎡𑏁𑎔𑏁 𑎦𑏆𑎲𑏌𑎡𑎹𑎭𑏇,iMklO saMtege pohaMtilO,We are going to the market.,BoLI Tulu Translation Showcase
+boli_AUD-DB325,datasets/subsets/real_speech_data/boli_tulu/AUD-DB325.wav,4.16,ಯಂಕ್ಲನ ಶಾಲೆ ಗುಡ್ಡದ ಪಿರವಟ್ಟು ಉಂಡು,𑎫𑏌𑎒𑏐𑎭𑎥 𑎯𑎸𑎭𑏁 𑎔𑎻𑎞𑏐𑎞𑎣 𑎦𑎹𑎬𑎮𑎜𑏐𑎜𑎻 𑎄𑏌𑎞𑎻,yaMklana shaale guDDada piravaTTu uMDu,Our school is behind the mountain.,BoLI Tulu Translation Showcase
+langhome_084,datasets/subsets/real_speech_data/languageshome/langhome_084.wav,2.51,"ಅಂದ್, ಯಾನ್ ನಿನ್ನನ್ ಪ್ರೀತಿ ಮಲ್ಪುವೆ","𑎀𑏌𑎣𑏎, 𑎫𑎸𑎥𑏎 𑎥𑎹𑎥𑏐𑎥𑎥𑏎 𑎦𑏐𑎬𑎺𑎡𑎹 𑎪𑎭𑏐𑎦𑎻𑎮𑏁","aMd, yaan ninnan preeti malpuve","Yes, I love you.",LanguagesHome Native Tulu Collection
+langhome_004,datasets/subsets/real_speech_data/languageshome/langhome_004.wav,0.94,ಈ,𑎃,ee,You,LanguagesHome Native Tulu Collection
+boli_AUD-1745B,datasets/subsets/real_speech_data/boli_tulu/AUD-1745B.wav,6.64,ಅ ಪೊನಡು ಯಾನ್ ಫೋನಡು ಪಾತಿರಿಯೆ,𑎀 𑎦𑏆𑎥𑎞𑎻 𑎫𑎸𑎥𑏎 𑎧𑏇𑎥𑎞𑎻 𑎦𑎸𑎡𑎹𑎬𑎹𑎫𑏁,a ponaDu yaan phOnaDu paatiriye,I talked to that girl on the phone.,BoLI Tulu Translation Showcase
+boli_AUD-871FD,datasets/subsets/real_speech_data/boli_tulu/AUD-871FD.wav,4.88,ಇರು ಅಕ್ಲೆನು ಬೇಟಿ ಅತುಜರು,𑎂𑎬𑎻 𑎀𑎒𑏐𑎭𑏁𑎥𑎻 𑎨𑏂𑎜𑎹 𑎀𑎡𑎻𑎙𑎬𑎻,iru aklenu bETi atujaru,You haven't met them.,BoLI Tulu Translation Showcase
+boli_AUD-820A1,datasets/subsets/real_speech_data/boli_tulu/AUD-820A1.wav,5.44,ಈದು ಯನ ತಂಗಡಿನ ದೋಸ್ತಿ,𑎃𑎣𑎻 𑎫𑎥 𑎡𑏌𑎔𑎞𑎹𑎥 𑎣𑏇𑎱𑏐𑎡𑎹,eedu yana taMgaDina dOsti,This is my sister's friend.,BoLI Tulu Translation Showcase
+boli_AUD-51C5F,datasets/subsets/real_speech_data/boli_tulu/AUD-51C5F.wav,4.32,ಅಕ್ಲೆಗ್ ಮೀನು ಪಾತುನವ್ ಇಸ್ಟ,𑎀𑎒𑏐𑎭𑏁𑎔𑏎 𑎪𑎺𑎥𑎻 𑎦𑎸𑎡𑎻𑎥𑎮𑏎 𑎂𑎱𑏐𑎜,akleg meenu paatunav isTa,They like fishing.,BoLI Tulu Translation Showcase
+boli_AUD-BB2FD,datasets/subsets/real_speech_data/boli_tulu/AUD-BB2FD.wav,6.48,ಯಂಜಿ ಯನ್ ಯೆಂಕ್ಲ ಭೇಟಿಯಾರ್ ಭತೆ,𑎫𑏌𑎙𑎹 𑎫𑎥𑏎 𑎫𑏁𑏌𑎒𑏐𑎭 𑎩𑏂𑎜𑎹𑎫𑎸𑎬𑏎 𑎩𑎡𑏁,yaMji yan yeMkla bhETiyaar bhate,A boy came to meet you.,BoLI Tulu Translation Showcase
+langhome_014,datasets/subsets/real_speech_data/languageshome/langhome_014.wav,0.68,ನಡಪು,𑎥𑎞𑎦𑎻,naDapu,Walk,LanguagesHome Native Tulu Collection
+boli_AUD-172DD,datasets/subsets/real_speech_data/boli_tulu/AUD-172DD.wav,4.24,ಸ್ಟುಲ್ದ ಕಾರು ಪುಳಿತುಂಡು,𑎱𑏐𑎜𑎻𑎭𑏐𑎣 𑎒𑎸𑎬𑎻 𑎦𑎻𑎳𑎹𑎡𑎻𑏌𑎞𑎻,sTulda kaaru puLituMDu,The leg of the stool is broken.,BoLI Tulu Translation Showcase
+boli_AUD-CD8BA,datasets/subsets/real_speech_data/boli_tulu/AUD-CD8BA.wav,5.12,ಅ ಹಿಲಲು ಪರತು,𑎀 𑎲𑎹𑎭𑎭𑎻 𑎦𑎬𑎡𑎻,a hilalu paratu,Those houses are old.,BoLI Tulu Translation Showcase
+boli_AUD-481E9,datasets/subsets/real_speech_data/boli_tulu/AUD-481E9.wav,7.12,ನಕ್ಲು ಮುಡ ಎರ್ದು ಮುಖ ನಕ್ಲು ಪಡ ಎರ್ದು,𑎥𑎒𑏐𑎭𑎻 𑎪𑎻𑎞 𑎊𑎬𑏐𑎣𑎻 𑎪𑎻𑎓 𑎥𑎒𑏐𑎭𑎻 𑎦𑎞 𑎊𑎬𑏐𑎣𑎻,naklu muDa erdu mukha naklu paDa erdu,They are from the East and they are from the west.,BoLI Tulu Translation Showcase
+langhome_050,datasets/subsets/real_speech_data/languageshome/langhome_050.wav,2.53,ಆಯೆ ದಾಯೆಗ್ ಬ್ಯಾಗ್ ಪತ್ತೊಂದು ಬೈದಿನಿ?,𑎁𑎫𑏁 𑎣𑎸𑎫𑏁𑎔𑏎 𑎨𑏐𑎫𑎸𑎔𑏎 𑎦𑎡𑏐𑎡𑏆𑏌𑎣𑎻 𑎨𑏅𑎣𑎹𑎥𑎹?,aaye daayeg byaag pattoMdu baidini?,Why did he bring the bag?,LanguagesHome Native Tulu Collection
+langhome_016,datasets/subsets/real_speech_data/languageshome/langhome_016.wav,0.84,ಪರ್ಲ,𑎦𑎬𑏐𑎭,parla,Drink,LanguagesHome Native Tulu Collection
+langhome_017,datasets/subsets/real_speech_data/languageshome/langhome_017.wav,0.97,ಗೆಂದಿಯೆ,𑎔𑏁𑏌𑎣𑎹𑎫𑏁,geMdiye,Win / Won,LanguagesHome Native Tulu Collection
+boli_AUD-E9889,datasets/subsets/real_speech_data/boli_tulu/AUD-E9889.wav,3.68,ಅವು ಯಂಕ್ ಇಸ್ಟಂಡು,𑎀𑎮𑎻 𑎫𑏌𑎒𑏎 𑎂𑎱𑏐𑎜𑏌𑎞𑎻,avu yaMk isTaMDu,I liked it.,BoLI Tulu Translation Showcase
+langhome_047,datasets/subsets/real_speech_data/languageshome/langhome_047.wav,1.28,ಈ ದಾಯೆಗ್ ಬತ್ತ?,𑎃 𑎣𑎸𑎫𑏁𑎔𑏎 𑎨𑎡𑏐𑎡?,ee daayeg batta?,Why did you come?,LanguagesHome Native Tulu Collection
+boli_AUD-EC34A,datasets/subsets/real_speech_data/boli_tulu/AUD-EC34A.wav,6.0,ಬೀಮಲ್ ಸೂದೆತ ಕಾರಿಯೇಟ್ಟ ನಿದ್ರಾ ಮಂತುನ್ ಉಲೇರು,𑎨𑎺𑎪𑎭𑏎 𑎱𑎼𑎣𑏁𑎡 𑎒𑎸𑎬𑎹𑎫𑏂𑎜𑏐𑎜 𑎥𑎹𑎣𑏐𑎬𑎸 𑎪𑏌𑎡𑎻𑎥𑏎 𑎄𑎭𑏂𑎬𑎻,beemal soodeta kaariyETTa nidraa maMtun ulEru,Bimal is sleeping by the river side.,BoLI Tulu Translation Showcase
+langhome_055,datasets/subsets/real_speech_data/languageshome/langhome_055.wav,1.72,ಈ ಎಂಚ ಬತ್ತಿನಿ?,𑎃 𑎊𑏌𑎗 𑎨𑎡𑏐𑎡𑎹𑎥𑎹?,ee eMcha battini?,How did you come?,LanguagesHome Native Tulu Collection
+langhome_074,datasets/subsets/real_speech_data/languageshome/langhome_074.wav,1.78,ಯಾನ್ ಓಡೆಗ್ ಪೋವೊಡು?,𑎫𑎸𑎥𑏎 𑎐𑎞𑏁𑎔𑏎 𑎦𑏇𑎮𑏆𑎞𑎻?,yaan ODeg pOvoDu?,Where should I go?,LanguagesHome Native Tulu Collection
+boli_AUD-5EF5A,datasets/subsets/real_speech_data/boli_tulu/AUD-5EF5A.wav,5.04,ಅಕ್ಲು ಕೃಷಿ ಕೇರು,𑎀𑎒𑏐𑎭𑎻 𑎒𑎽𑎰𑎹 𑎒𑏂𑎬𑎻,aklu kRuShi kEru,Those are farmers.,BoLI Tulu Translation Showcase
+boli_AUD-796E5,datasets/subsets/real_speech_data/boli_tulu/AUD-796E5.wav,4.72,ಅವು ಮಾತ ಪರತ್,𑎀𑎮𑎻 𑎪𑎸𑎡 𑎦𑎬𑎡𑏎,avu maata parat,Those are old.,BoLI Tulu Translation Showcase
+boli_AUD-3EB9F,datasets/subsets/real_speech_data/boli_tulu/AUD-3EB9F.wav,6.16,ಅಕ್ಲು ಈಡಿಗು ಮುಟನೆಕ್ಲ ನಮೋ ತೂಹನಡು,𑎀𑎒𑏐𑎭𑎻 𑎃𑎞𑎹𑎔𑎻 𑎪𑎻𑎜𑎥𑏁𑎒𑏐𑎭 𑎥𑎪𑏇 𑎡𑎼𑎲𑎥𑎞𑎻,aklu eeDigu muTanekla namO toohanaDu,We should stop them from reaching here.,BoLI Tulu Translation Showcase
+langhome_013,datasets/subsets/real_speech_data/languageshome/langhome_013.wav,0.63,ಕುಲ್ಲು,𑎒𑎻𑎭𑏐𑎭𑎻,kullu,Sit,LanguagesHome Native Tulu Collection
+langhome_060,datasets/subsets/real_speech_data/languageshome/langhome_060.wav,1.25,ಈ ಏತ್ ದೆತ್ತ?,𑎃 𑎋𑎡𑏎 𑎣𑏁𑎡𑏐𑎡?,ee Et detta?,How many did you take?,LanguagesHome Native Tulu Collection

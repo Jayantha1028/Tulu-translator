@@ -1,0 +1,152 @@
+"""
+Regression & Statistical Validation Tests
+=========================================
+Separates deterministic software invariants from empirical ML validation:
+1. Verifies bootstrap 95% CI, WER, and CER math.
+2. Verifies held-out regression sets have zero overlap with training splits.
+3. Runs non-leaky held-out NMT & KN-EN evaluation metrics and checks human-review tracking.
+"""
+
+import csv
+import os
+import tempfile
+import unittest
+
+from kannada_tigalari_converter.core.paths import ROOT_DIR
+from kannada_tigalari_converter.evaluation import (
+    bootstrap_mean_ci,
+    bootstrap_ratio_ci,
+    build_regression_sets,
+    compute_wer_cer_stats,
+    run_model_validation,
+    sync_human_review_sheet,
+)
+from kannada_tigalari_converter.nlp.tulu_nmt_pipeline import (
+    FLORES_TULU_BENCHMARK_SAMPLES,
+    TuluNMTTrainer,
+)
+
+
+class TestModelValidationAndRegression(unittest.TestCase):
+    def test_bootstrap_ci_determinism_and_bounds(self):
+        vals = [10.0, 20.0, 30.0, 40.0, 50.0]
+        a = bootstrap_mean_ci(vals, n_boot=500, seed=42)
+        b = bootstrap_mean_ci(vals, n_boot=500, seed=42)
+        self.assertEqual(a, b)
+        self.assertEqual(a["mean"], 30.0)
+        self.assertLessEqual(a["ci_95_low"], a["mean"])
+        self.assertLessEqual(a["mean"], a["ci_95_high"])
+
+        ratio = bootstrap_ratio_ci([0, 1, 2], [2, 2, 2], n_boot=500, seed=42)
+        self.assertAlmostEqual(ratio["rate"], 0.5, places=4)
+        self.assertLessEqual(ratio["ci_95_low"], ratio["rate"])
+        self.assertLessEqual(ratio["rate"], ratio["ci_95_high"])
+
+    def test_wer_and_cer_calculations(self):
+        refs = ["yaan barpe", "solmelu"]
+        hyps = ["yaan barte", "solmelu"]
+        stats = compute_wer_cer_stats(refs, hyps, seed=42)
+        # 1 word error across 3 ref words = 0.3333
+        self.assertAlmostEqual(stats["wer"]["rate"], 1 / 3, places=3)
+        # "barpe" vs "barte" = 1 char edit over (10 + 7) = 17 chars
+        self.assertAlmostEqual(stats["cer"]["rate"], 1 / 17, places=3)
+
+    def test_regression_sets_isolated_from_training_splits(self):
+        paths = build_regression_sets(force=True, seed=42)
+        self.assertTrue(os.path.isfile(paths["asr_holdout"]))
+        self.assertTrue(os.path.isfile(paths["nmt_holdout"]))
+        self.assertTrue(os.path.isfile(paths["kn_en_holdout"]))
+
+        splits = TuluNMTTrainer.create_splits(max_ssot_samples=1500, seed=42)
+        train_tcy = {r["norm_tcy"] for r in splits["train_records"]}
+        val_tcy = {r["norm_tcy"] for r in splits["val_records"]}
+        train_en = {r["norm_en"] for r in splits["train_records"]}
+        val_en = {r["norm_en"] for r in splits["val_records"]}
+
+        with open(paths["nmt_holdout"], "r", encoding="utf-8") as f:
+            nmt_rows = list(csv.DictReader(f))
+        self.assertGreaterEqual(len(nmt_rows), 200)
+        flores_rows = [r for r in nmt_rows if r["split_name"] == "flores_unseen"]
+        self.assertEqual(len(flores_rows), len(FLORES_TULU_BENCHMARK_SAMPLES))
+
+        for r in nmt_rows:
+            nt = TuluNMTTrainer._norm_text(r["tcy_romanized"])
+            ne = TuluNMTTrainer._norm_text(r["eng_reference"])
+            self.assertNotIn(nt, train_tcy)
+            self.assertNotIn(nt, val_tcy)
+            self.assertNotIn(ne, train_en)
+            self.assertNotIn(ne, val_en)
+
+    def test_nmt_and_kn_en_validation_reports_metrics_without_overclaiming(self):
+        report = run_model_validation(eval_asr=False, eval_nmt=True, eval_kn_en=True, write_artifacts=False, seed=42)
+        self.assertEqual(report["readiness_verdict"], "EXPERIMENTAL_ALPHA")
+
+        nmt_splits = report["nmt"]["splits"]
+        for split_name in ("independent_test", "flores_unseen"):
+            self.assertIn(split_name, nmt_splits)
+            fsm = nmt_splits[split_name]["rule_fsm_baseline"]
+            for metric_key in ("tcy2en_bleu", "tcy2en_chrf", "en2tcy_bleu", "en2tcy_chrf"):
+                self.assertIn("mean", fsm[metric_key])
+                self.assertIn("ci_95_low", fsm[metric_key])
+                self.assertIn("ci_95_high", fsm[metric_key])
+
+        kn_en_hyb = report["kn_en"]["hybrid_translator"]
+        self.assertIn("ci_95_low", kn_en_hyb["bleu"])
+        self.assertIn("ci_95_high", kn_en_hyb["chrf"])
+        self.assertEqual(report["human_review"]["reviewed_count"], 0)
+        self.assertEqual(report["human_review"]["status"], "PENDING_NATIVE_SPEAKER_REVIEW")
+
+    def test_human_review_sheet_preserves_manual_annotations(self):
+        rows = [
+            {
+                "model_id": "whisper_tiny_lora",
+                "domain": "speech_asr",
+                "split_name": "asr_holdout",
+                "sample_id": "s1",
+                "source_text": "a.wav",
+                "reference_text": "yaan barpe",
+                "hypothesis_text": "yaan barpe",
+                "primary_metric": "WER=0.000",
+                "secondary_metric": "CER=0.000",
+            },
+            {
+                "model_id": "tulu_nmt_seq2seq",
+                "domain": "translation_tcy2en",
+                "split_name": "flores_unseen",
+                "sample_id": "f1",
+                "source_text": "mast solmelu",
+                "reference_text": "Thank you very much.",
+                "hypothesis_text": "test",
+                "primary_metric": "BLEU=0.00",
+                "secondary_metric": "chrF=5.00",
+            },
+        ]
+        with tempfile.TemporaryDirectory() as tmpdir:
+            sheet = os.path.join(tmpdir, "review.csv")
+            s1 = sync_human_review_sheet(rows, sheet_path=sheet)
+            self.assertEqual(s1["reviewed_count"], 0)
+            self.assertEqual(s1["pending_count"], 2)
+
+            # Simulate native-speaker annotation of one row
+            with open(sheet, "r", encoding="utf-8") as f:
+                loaded = list(csv.DictReader(f))
+            loaded[0]["adequacy_1_to_5"] = "5"
+            loaded[0]["fluency_1_to_5"] = "5"
+            loaded[0]["script_accuracy_1_to_5"] = "5"
+            loaded[0]["reviewer_id"] = "native_tcy_1"
+            loaded[0]["review_status"] = "REVIEWED"
+            loaded[0]["reviewer_notes"] = "Exact match"
+            with open(sheet, "w", encoding="utf-8", newline="") as f:
+                w = csv.DictWriter(f, fieldnames=list(loaded[0].keys()))
+                w.writeheader()
+                w.writerows(loaded)
+
+            s2 = sync_human_review_sheet(rows, sheet_path=sheet)
+            self.assertEqual(s2["reviewed_count"], 1)
+            self.assertEqual(s2["pending_count"], 1)
+            self.assertEqual(s2["mean_adequacy_1_to_5"], 5.0)
+            self.assertEqual(s2["status"], "PENDING_NATIVE_SPEAKER_REVIEW")
+
+
+if __name__ == "__main__":
+    unittest.main()

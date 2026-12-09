@@ -771,6 +771,14 @@ def main():
         help="Display Tulu-NMT FLORES-200 parallel benchmark and evaluation metrics"
     )
     parser.add_argument(
+        "--validate-models", action="store_true",
+        help="Run held-out ASR/NMT empirical validation with WER/CER, BLEU, chrF, 95% CIs, and human review sync"
+    )
+    parser.add_argument(
+        "--validate-skip-asr", action="store_true",
+        help="Skip neural ASR audio decoding during --validate-models (evaluates NMT & KN-EN splits only)"
+    )
+    parser.add_argument(
         "--export-csv", action="store_true",
         help="Export all datasets (1000 words, 250 words, historical, AATA catalog, NMT) to CSV files in datasets/"
     )
@@ -980,6 +988,13 @@ def main():
         print("Training offline Tulu <-> English Neural NMT model...")
         res = TuluNMTTrainer.train(epochs=args.epochs if "--epochs" in sys.argv else 28)
         print("Training summary:", res)
+        return
+
+    if args.validate_models:
+        from kannada_tigalari_converter.evaluation import run_model_validation
+        report = run_model_validation(eval_asr=not args.validate_skip_asr)
+        md_path = report.get("artifacts", {}).get("markdown", "reports/model_validation_report.md")
+        print(open(md_path, "r", encoding="utf-8").read())
         return
 
     if args.nmt_benchmark:

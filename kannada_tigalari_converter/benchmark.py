@@ -204,10 +204,11 @@ class TuluBenchmarkSuite:
         m = report["morphology"]
         k = report["stroke_recognition"]
 
-        md = f"""# Tulu-Tigalari Suite Benchmark Report
+        md = f"""# Tulu-Tigalari Deterministic Speed & Round-Trip Report
 
 Generated on `{time.strftime('%Y-%m-%d %H:%M:%S')}`.
-Zero-burden benchmark executed locally without GPU acceleration or thermal strain.
+Measures software throughput, memory footprint, and deterministic character-mapping round-trips.
+For empirical ML validation (WER/CER, BLEU, chrF, 95% confidence intervals), run `--validate-models`.
 
 ## Summary Metrics
 
