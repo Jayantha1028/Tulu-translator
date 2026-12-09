@@ -526,18 +526,59 @@ def create_web_handler(web_dir: Optional[str] = None):
                     has_torch = _torch_chk is not None
                 except ImportError:
                     has_torch = False
+                try:
+                    import transformers as _tf_chk
+                    has_transformers = _tf_chk is not None
+                except ImportError:
+                    has_transformers = False
+
+                whisper_ok = os.path.isdir(os.path.join(MODELS_DIR, "tulu_whisper_lora")) and os.path.isfile(
+                    os.path.join(MODELS_DIR, "tulu_whisper_lora", "adapter_config.json")
+                )
+                capabilities_status = {
+                    "web_assets": "ready" if os.path.isdir(target_dir) else "error",
+                    "pytorch": "ready" if has_torch else "dependency_missing",
+                    "transformers": "ready" if has_transformers else "dependency_missing",
+                    "tesseract_binary": "ready" if shutil.which("tesseract") else "dependency_missing",
+                    "whisper_lora_adapter": "ready" if whisper_ok else "model_unavailable",
+                    "phonetic_ctc_checkpoint": "ready" if os.path.isfile(os.path.join(MODELS_DIR, "tulu_phonetic_ctc", "tulu_phonetic_asr.pt")) else "model_unavailable",
+                    "tulu_nmt_checkpoint": "ready" if os.path.isfile(os.path.join(MODELS_DIR, "tulu_nmt", "tulu_nmt.pt")) else "model_unavailable",
+                    "kn_en_checkpoint": "ready" if os.path.isfile(os.path.join(MODELS_DIR, "kn_en_seq2seq", "kn_en_seq2seq.pt")) else "model_unavailable",
+                }
+                for rec_key, rec_obj in _recognizers.items():
+                    capabilities_status[f"asr_runtime_{rec_key}"] = rec_obj.capability_state
+
+                degraded_caps = [
+                    k for k, v in capabilities_status.items()
+                    if v != "ready"
+                ]
+                optional_ml_keys = (
+                    "pytorch",
+                    "transformers",
+                    "tesseract_binary",
+                    "whisper_lora_adapter",
+                    "phonetic_ctc_checkpoint",
+                    "tulu_nmt_checkpoint",
+                    "kn_en_checkpoint",
+                )
+                ready_ml_count = sum(1 for k in optional_ml_keys if capabilities_status.get(k) == "ready")
+                if capabilities_status["web_assets"] != "ready" or ready_ml_count == 0:
+                    health_state = "unhealthy"
+                    http_status = 503
+                elif degraded_caps:
+                    health_state = "degraded"
+                    http_status = 200
+                else:
+                    health_state = "healthy"
+                    http_status = 200
+
                 self._send_json({
-                    "status": "healthy",
+                    "status": health_state,
                     "service": "tulu-unified-suite",
                     "telemetry": GLOBAL_TELEMETRY.summary(),
-                    "capabilities_status": {
-                        "pytorch": "ready" if has_torch else "dependency_missing",
-                        "tesseract_binary": "ready" if shutil.which("tesseract") else "dependency_missing",
-                        "phonetic_ctc_checkpoint": "ready" if os.path.isfile(os.path.join(MODELS_DIR, "tulu_phonetic_ctc", "tulu_phonetic_asr.pt")) else "model_unavailable",
-                        "tulu_nmt_checkpoint": "ready" if os.path.isfile(os.path.join(MODELS_DIR, "tulu_nmt", "tulu_nmt.pt")) else "model_unavailable",
-                        "kn_en_checkpoint": "ready" if os.path.isfile(os.path.join(MODELS_DIR, "kn_en_seq2seq", "kn_en_seq2seq.pt")) else "model_unavailable",
-                    },
-                })
+                    "capabilities_status": capabilities_status,
+                    "degraded_capabilities": degraded_caps,
+                }, status=http_status)
                 return
 
             if self.path in ("/info", "/api/info"):

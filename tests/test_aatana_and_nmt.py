@@ -219,6 +219,39 @@ class TestAataAndNMT(unittest.TestCase):
         self.assertEqual(len(splits_a["test_pairs"]), 2 * len(splits_a["test_records"]))
         self.assertEqual(len(FLORES_TULU_BENCHMARK_SAMPLES), 10)
 
+    def test_small_nmt_dataset_partitioning_and_rejection(self):
+        from unittest.mock import patch
+        from kannada_tigalari_converter.nlp.tulu_nmt_pipeline import TuluNMTTrainer
+
+        def _make_records(n):
+            return [
+                {"tcy_rom": f"solmelu_{i}", "eng": f"thanks_{i}", "norm_tcy": f"solmelu_{i}", "norm_en": f"thanks_{i}"}
+                for i in range(n)
+            ]
+
+        # Undersized (< 3 records for 3-way split) must explicitly fail
+        for small_n in (0, 1, 2):
+            with patch.object(TuluNMTTrainer, "collect_base_records", return_value=(_make_records(small_n), {"excluded_benchmark_matches": 0, "source_duplicates_dropped": 0})):
+                with self.assertRaises(ValueError):
+                    TuluNMTTrainer.create_splits(val_ratio=0.1, test_ratio=0.1, seed=42)
+
+        # Invalid split ratios rejected
+        with self.assertRaises(ValueError):
+            TuluNMTTrainer.create_splits(val_ratio=0.6, test_ratio=0.5, seed=42)
+
+        # Small valid datasets (3..9 records) produce non-empty train, val, AND test partitions
+        for valid_n in (3, 5, 8):
+            with patch.object(TuluNMTTrainer, "collect_base_records", return_value=(_make_records(valid_n), {"excluded_benchmark_matches": 0, "source_duplicates_dropped": 0})):
+                sp = TuluNMTTrainer.create_splits(val_ratio=0.1, test_ratio=0.1, seed=42)
+                self.assertEqual(sp["total_unique_sources"], valid_n)
+                self.assertGreaterEqual(len(sp["train_records"]), 1)
+                self.assertGreaterEqual(len(sp["val_records"]), 1)
+                self.assertGreaterEqual(len(sp["test_records"]), 1)
+                self.assertEqual(
+                    len(sp["train_records"]) + len(sp["val_records"]) + len(sp["test_records"]),
+                    valid_n,
+                )
+
 
 if __name__ == "__main__":
     unittest.main()

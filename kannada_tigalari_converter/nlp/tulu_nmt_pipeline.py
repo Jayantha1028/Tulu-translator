@@ -429,6 +429,11 @@ class TuluNMTTrainer:
         """
         import random
 
+        if val_ratio < 0.0 or test_ratio < 0.0 or (val_ratio + test_ratio) >= 1.0:
+            raise ValueError(
+                f"Invalid split ratios: val_ratio={val_ratio}, test_ratio={test_ratio}; must be >=0 with sum < 1.0."
+            )
+
         records, prep_stats = cls.collect_base_records(
             max_ssot_samples=max_ssot_samples,
             ssot_path=ssot_path,
@@ -438,9 +443,26 @@ class TuluNMTTrainer:
         rng.shuffle(shuffled)
 
         total = len(shuffled)
-        n_val = max(1, int(total * val_ratio)) if total >= 10 else 0
-        n_test = max(1, int(total * test_ratio)) if total >= 10 else 0
-        n_train = max(1, total - n_val - n_test)
+        need_val = val_ratio > 0.0
+        need_test = test_ratio > 0.0
+        min_required = 1 + (1 if need_val else 0) + (1 if need_test else 0)
+        if total < min_required:
+            raise ValueError(
+                f"Insufficient unique NMT records ({total}) to build non-empty train/val/test partitions; "
+                f"at least {min_required} distinct records required."
+            )
+
+        n_val = max(1, int(total * val_ratio)) if need_val else 0
+        n_test = max(1, int(total * test_ratio)) if need_test else 0
+        # Ensure minimum 1 sample stays in train while preserving >=1 sample per active holdout split
+        while n_val + n_test >= total:
+            if n_val > (1 if need_val else 0) and n_val >= n_test:
+                n_val -= 1
+            elif n_test > (1 if need_test else 0):
+                n_test -= 1
+            else:
+                break
+        n_train = total - n_val - n_test
 
         train_records = shuffled[:n_train]
         val_records = shuffled[n_train : n_train + n_val]

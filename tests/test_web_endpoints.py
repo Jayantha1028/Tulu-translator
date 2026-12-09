@@ -126,17 +126,49 @@ class TestWebEndpoints(unittest.TestCase):
             self_rec.status_reason = "Simulated Whisper load failure"
 
         with patch.object(TuluSpeechRecognizer, "_init_engine", _broken_init):
-            code, payload = self._post_status("/api/asr/transcribe?backend=whisper", {"audio_base64": wav_b64})
-            self.assertEqual(code, 503)
-            self.assertFalse(payload["success"])
-            self.assertEqual(payload["capability_state"], "model_unavailable")
-            self.assertIn("error", payload)
+            broken_base = create_web_handler()
 
-            # Use distinct backend query to exercise unloaded recognizer on GET /api/asr/test-sample
-            get_code, get_payload = self._get_status("/api/asr/test-sample?backend=auto&word=solmelu")
-            self.assertEqual(get_code, 503)
-            self.assertFalse(get_payload["success"])
-            self.assertEqual(get_payload["capability_state"], "model_unavailable")
+            class BrokenQuietHandler(broken_base):
+                def log_message(self, format, *args):
+                    pass
+
+            srv = _QuietThreadingServer(("127.0.0.1", 0), BrokenQuietHandler)
+            port = srv.server_address[1]
+            t = threading.Thread(target=srv.serve_forever, daemon=True)
+            t.start()
+            try:
+                req = urllib.request.Request(
+                    f"http://127.0.0.1:{port}/api/asr/transcribe?backend=whisper",
+                    data=json.dumps({"audio_base64": wav_b64}).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with self.assertRaises(urllib.error.HTTPError) as ctx:
+                    urllib.request.urlopen(req, timeout=5)
+                code = ctx.exception.code
+                payload = json.loads(ctx.exception.read().decode("utf-8"))
+                self.assertEqual(code, 503)
+                self.assertFalse(payload["success"])
+                self.assertEqual(payload["capability_state"], "model_unavailable")
+                self.assertIn("error", payload)
+
+                with self.assertRaises(urllib.error.HTTPError) as get_ctx:
+                    urllib.request.urlopen(f"http://127.0.0.1:{port}/api/asr/test-sample?backend=auto&word=solmelu", timeout=5)
+                get_code = get_ctx.exception.code
+                get_payload = json.loads(get_ctx.exception.read().decode("utf-8"))
+                self.assertEqual(get_code, 503)
+                self.assertFalse(get_payload["success"])
+                self.assertEqual(get_payload["capability_state"], "model_unavailable")
+
+                # Health endpoint on that same server must now reflect degraded runtime
+                with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health", timeout=5) as hresp:
+                    self.assertEqual(hresp.status, 200)
+                    hdata = json.loads(hresp.read().decode("utf-8"))
+                    self.assertEqual(hdata["status"], "degraded")
+                    self.assertIn("asr_runtime_whisper", hdata["degraded_capabilities"])
+            finally:
+                srv.shutdown()
+                srv.server_close()
 
         recent_asr = GLOBAL_LOGGER.tail(limit=10, service="tulu-asr")
         self.assertTrue(any(e["level"] == "ERROR" for e in recent_asr))
@@ -205,6 +237,38 @@ class TestWebEndpoints(unittest.TestCase):
             self.assertEqual(kn_code, 503)
             self.assertFalse(kn_payload["success"])
             self.assertEqual(kn_payload["capability_state"], "model_unavailable")
+
+    def test_health_endpoint_reports_degraded_and_unhealthy_states(self):
+        import builtins
+        import shutil
+        import tempfile
+        from kannada_tigalari_converter import cli as cli_mod
+
+        with tempfile.TemporaryDirectory() as empty_models:
+            with patch.object(cli_mod, "MODELS_DIR", empty_models):
+                code, data = self._get_status("/api/health")
+                self.assertEqual(code, 200)
+                self.assertEqual(data["status"], "degraded")
+                self.assertIn("phonetic_ctc_checkpoint", data["degraded_capabilities"])
+                self.assertIn("tulu_nmt_checkpoint", data["degraded_capabilities"])
+
+        # Unhealthy (HTTP 503) when ALL optional ML/OCR runtime capabilities are unavailable
+        orig_import = builtins.__import__
+
+        def _no_ml_import(name, *args, **kwargs):
+            if name in ("torch", "transformers"):
+                raise ImportError(f"Simulated missing {name}")
+            return orig_import(name, *args, **kwargs)
+
+        with tempfile.TemporaryDirectory() as empty_models:
+            with patch.object(cli_mod, "MODELS_DIR", empty_models):
+                with patch.object(shutil, "which", return_value=None):
+                    with patch.object(builtins, "__import__", side_effect=_no_ml_import):
+                        code, data = self._get_status("/api/health")
+                        self.assertEqual(code, 503)
+                        self.assertEqual(data["status"], "unhealthy")
+                        self.assertEqual(data["capabilities_status"]["pytorch"], "dependency_missing")
+                        self.assertEqual(data["capabilities_status"]["tesseract_binary"], "dependency_missing")
 
 
 if __name__ == "__main__":
