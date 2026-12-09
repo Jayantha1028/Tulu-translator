@@ -1,0 +1,13 @@
+prompt_id,language,source_mode,phonetic_focus,input_text,latin_phonetic,duration_sec,rms,spectral_centroid_hz,mos_naturalness_1_to_5,intelligibility_1_to_5,tulu_phoneme_accuracy_1_to_5,native_speaker_dialect,reviewer_id,review_notes,review_status
+tcy_solmelu,tulu,system_tts,sibilant_plus_lateral,ಸೊಲ್ಮೆಲು,solmelu,0.9709,0.1415,1278.12,,,,,,,PENDING_NATIVE_SPEAKER_LISTENING_TEST
+tcy_undu,tulu,system_tts,epenthetic_half_u,ಉಂಡು್,uMDu,0.882,0.1417,867.7,,,,,,,PENDING_NATIVE_SPEAKER_LISTENING_TEST
+tcy_barsa,tulu,system_tts,retroflex_clusters_and_half_vowels,ಕೋಡೆ್ ಮಲ್ಲ ಬರ್ಸ ಬತ್ತ್ಂಡ್,kODae malla barsa battMD,2.3759,0.1563,1198.69,,,,,,,PENDING_NATIVE_SPEAKER_LISTENING_TEST
+tcy_question,tulu,system_tts,interrogative_prosody,ಈರ್ ಎಂಚ ಉಲ್ಲರ್?,eer eMcha ullar?,1.1924,0.149,992.52,,,,,,,PENDING_NATIVE_SPEAKER_LISTENING_TEST
+tcy_imperative,tulu,system_tts,politeness_geminate_lateral,ದಯಮಲ್ತ್ ಕುಲ್ಲುಲೆ,dayamalt kullule,1.3442,0.1585,922.05,,,,,,,PENDING_NATIVE_SPEAKER_LISTENING_TEST
+kn_namaskara,kannada,system_tts,kannada_baseline,ನಮಸ್ಕಾರ,namaskaara,0.984,0.1397,1177.89,,,,,,,PENDING_NATIVE_SPEAKER_LISTENING_TEST
+tcy_solmelu,tulu,acoustic_formants,sibilant_plus_lateral,ಸೊಲ್ಮೆಲು,solmelu,0.479,0.1762,3349.81,,,,,,,PENDING_NATIVE_SPEAKER_LISTENING_TEST
+tcy_undu,tulu,acoustic_formants,epenthetic_half_u,ಉಂಡು್,uMDu,0.35,0.1476,1793.77,,,,,,,PENDING_NATIVE_SPEAKER_LISTENING_TEST
+tcy_barsa,tulu,acoustic_formants,retroflex_clusters_and_half_vowels,ಕೋಡೆ್ ಮಲ್ಲ ಬರ್ಸ ಬತ್ತ್ಂಡ್,kODae malla barsa battMD,1.53,0.1534,3112.58,,,,,,,PENDING_NATIVE_SPEAKER_LISTENING_TEST
+tcy_question,tulu,acoustic_formants,interrogative_prosody,ಈರ್ ಎಂಚ ಉಲ್ಲರ್?,eer eMcha ullar?,0.99,0.1578,2142.68,,,,,,,PENDING_NATIVE_SPEAKER_LISTENING_TEST
+tcy_imperative,tulu,acoustic_formants,politeness_geminate_lateral,ದಯಮಲ್ತ್ ಕುಲ್ಲುಲೆ,dayamalt kullule,0.996,0.1598,2366.06,,,,,,,PENDING_NATIVE_SPEAKER_LISTENING_TEST
+kn_namaskara,kannada,acoustic_formants,kannada_baseline,ನಮಸ್ಕಾರ,namaskaara,0.7071,0.1807,3285.99,,,,,,,PENDING_NATIVE_SPEAKER_LISTENING_TEST

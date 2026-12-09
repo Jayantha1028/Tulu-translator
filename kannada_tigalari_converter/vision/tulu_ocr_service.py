@@ -41,10 +41,74 @@ _TIGALARI_TEMPLATE_BANK: Optional[Dict[str, np.ndarray]] = None
 
 
 def preprocess_document_image(image: Image.Image) -> Image.Image:
-    """Enhance contrast and sharpness for manuscript and camera OCR."""
+    """Flatten uneven illumination, normalize contrast, and sharpen for scanned/camera OCR."""
     gray = image.convert("L")
-    enhanced = ImageEnhance.Contrast(gray).enhance(1.8)
-    return enhanced.filter(ImageFilter.SHARPEN)
+    w, h = gray.size
+    small = gray.resize((max(16, w // 4), max(16, h // 4)), Image.Resampling.BILINEAR)
+    bg_small = small.filter(ImageFilter.MaxFilter(size=9)).filter(ImageFilter.GaussianBlur(radius=6))
+    bg = bg_small.resize((w, h), Image.Resampling.BILINEAR)
+
+    arr = np.asarray(gray, dtype=np.float32)
+    bg_arr = np.maximum(np.asarray(bg, dtype=np.float32), 24.0)
+    flat = np.clip((arr / bg_arr) * 255.0, 0.0, 255.0).astype(np.uint8)
+    out = Image.fromarray(flat)
+    out = ImageEnhance.Contrast(out).enhance(1.5)
+    return out.filter(ImageFilter.SHARPEN)
+
+
+def _adaptive_ink_mask(arr: np.ndarray) -> np.ndarray:
+    """Compute speckle-filtered foreground ink mask using MAD noise gating and Otsu threshold."""
+    med = float(np.median(arr))
+    mad = float(np.median(np.abs(arr - med)))
+    noise_floor = med + max(0.18, 5.5 * mad)
+
+    hist, _ = np.histogram(np.clip(arr * 255.0, 0, 255).astype(np.uint8), bins=256, range=(0, 256))
+    total = arr.size
+    sum_total = float(np.dot(np.arange(256), hist))
+    sum_b, w_b, max_var, best_t = 0.0, 0.0, -1.0, 90
+    for t in range(256):
+        w_b += hist[t]
+        if w_b == 0:
+            continue
+        w_f = total - w_b
+        if w_f == 0:
+            break
+        sum_b += t * hist[t]
+        m_b = sum_b / w_b
+        m_f = (sum_total - sum_b) / w_f
+        between = w_b * w_f * (m_b - m_f) ** 2
+        if between > max_var:
+            max_var, best_t = between, t
+
+    thresh = max(float(best_t) / 255.0, noise_floor, 0.24)
+    raw_mask = arr > thresh
+    padded = np.pad(raw_mask.astype(np.uint8), 1, mode="constant")
+    nbr_sum = (
+        padded[:-2, :-2] + padded[:-2, 1:-1] + padded[:-2, 2:]
+        + padded[1:-1, :-2] + padded[1:-1, 2:]
+        + padded[2:, :-2] + padded[2:, 1:-1] + padded[2:, 2:]
+    )
+    return raw_mask & (nbr_sum >= 2)
+
+
+def _deskew_grayscale_image(gray: Image.Image) -> Image.Image:
+    """Estimate and correct small scan tilt (-6 to +6 deg) using row-projection variance."""
+    w, h = gray.size
+    scale = min(1.0, 320.0 / max(w, h))
+    small = gray if scale >= 0.99 else gray.resize((max(32, int(w * scale)), max(32, int(h * scale))))
+    best_angle, best_score = 0.0, -1.0
+    for angle in (-6.0, -4.0, -2.0, 0.0, 2.0, 4.0, 6.0):
+        rot = small if angle == 0.0 else small.rotate(angle, resample=Image.Resampling.BILINEAR, fillcolor=255)
+        r_arr = np.clip((255.0 - np.asarray(rot, dtype=np.float32)) / 255.0, 0.0, 1.0)
+        mask = _adaptive_ink_mask(r_arr)
+        score = float(np.var(mask.sum(axis=1)))
+        if angle == 0.0:
+            score *= 1.02
+        if score > best_score:
+            best_score, best_angle = score, angle
+    if abs(best_angle) < 1e-3:
+        return gray
+    return gray.rotate(best_angle, resample=Image.Resampling.BICUBIC, expand=True, fillcolor=255)
 
 
 def load_image(image_input: Union[str, bytes, Image.Image]) -> Image.Image:
@@ -117,10 +181,10 @@ def _get_tigalari_template_bank() -> Dict[str, np.ndarray]:
     return _TIGALARI_TEMPLATE_BANK
 
 
-def extract_tigalari_from_image(image_input: Union[str, bytes, Image.Image], min_similarity: float = 0.52) -> str:
+def extract_tigalari_from_image(image_input: Union[str, bytes, Image.Image], min_similarity: float = 0.48) -> str:
     """
     Recognize rendered or printed Unicode 16.0 Tigalari glyphs from an image using
-    line/character projection segmentation + TTF-rendered cosine template matching.
+    illumination normalization, skew correction, projection segmentation, and cosine template matching.
     """
     bank = _get_tigalari_template_bank()
     if not bank:
@@ -130,29 +194,32 @@ def extract_tigalari_from_image(image_input: Union[str, bytes, Image.Image], min
     tmpl_chars = [c for c, _ in templates]
     tmpl_matrix = np.stack([v for _, v in templates], axis=0)  # (N, 784)
 
-    gray = preprocess_document_image(load_image(image_input))
-    arr = (255.0 - np.asarray(gray, dtype=np.float32)) / 255.0
+    gray = _deskew_grayscale_image(preprocess_document_image(load_image(image_input)))
+    arr = np.clip((255.0 - np.asarray(gray, dtype=np.float32)) / 255.0, 0.0, 1.0)
+    mask = _adaptive_ink_mask(arr)
 
     # Segment horizontal lines
-    row_ink = (arr > 0.22).sum(axis=1)
+    row_ink = mask.sum(axis=1)
+    min_row_ink = max(3, int(arr.shape[1] * 0.005))
     line_ranges: List[Tuple[int, int]] = []
     in_line = False
     start_r = 0
     for r, cnt in enumerate(row_ink):
-        if cnt > 1 and not in_line:
+        if cnt >= min_row_ink and not in_line:
             in_line = True
             start_r = r
-        elif cnt <= 1 and in_line:
+        elif cnt < min_row_ink and in_line:
             in_line = False
-            if r - start_r >= 5:
+            if r - start_r >= 6:
                 line_ranges.append((start_r, r))
-    if in_line and len(row_ink) - start_r >= 5:
+    if in_line and len(row_ink) - start_r >= 6:
         line_ranges.append((start_r, len(row_ink)))
 
     output_lines: List[str] = []
     for r0, r1 in line_ranges:
         line_arr = arr[r0:r1, :]
-        col_ink = (line_arr > 0.22).sum(axis=0)
+        line_mask = mask[r0:r1, :]
+        col_ink = line_mask.sum(axis=0)
         spans: List[Tuple[int, int]] = []
         in_col = False
         start_c = 0
@@ -181,7 +248,7 @@ def extract_tigalari_from_image(image_input: Union[str, bytes, Image.Image], min
                 line_chars.append(" ")
             prev_end = c1
 
-            glyph_vec = _crop_and_normalize_glyph(line_arr[:, c0:c1])
+            glyph_vec = _crop_and_normalize_glyph(np.where(line_mask[:, c0:c1], line_arr[:, c0:c1], 0.0))
             if glyph_vec is None:
                 continue
             sims = tmpl_matrix @ glyph_vec

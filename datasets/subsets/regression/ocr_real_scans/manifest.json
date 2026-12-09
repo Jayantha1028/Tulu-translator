@@ -1,0 +1,26 @@
+{
+  "description": "Authentic raster document scan crops extracted from Ullal rani abbakka_watermark.pdf for non-synthetic OCR evaluation.",
+  "source_pdf": "downloads/Ullal rani abbakka_watermark.pdf",
+  "samples": [
+    {
+      "id": "ullal_abbakka_p04_scan",
+      "image_path": "datasets/subsets/regression/ocr_real_scans/ullal_abbakka_p04_scan.png",
+      "source_page": 4,
+      "crop_box_norm": [0.495, 0.142, 0.958, 0.456],
+      "lang": "kan+eng",
+      "contains_scan_artifacts": ["left_spine_shadow", "print_serif_noise", "zwnj_halants"],
+      "expected_keywords": ["ತುಳುನಾಡ್", "ಕಾರ್ಳ", "ಬಂಟ್ವಾಳ", "ಕುಡ್ಲ", "ಕಾಸ್ರೋಡು", "ಸಮ್ಮೇಳನೊ", "ಜಾನಪದೊ"],
+      "reference_text": "ದುಂಬಾತ್ ತುಳುನಾಡ್‌ದ ಕಾರ್ಳ, ಬಂಟ್ವಾಳ, ಕುಡ್ಲ ಬೆದ್ರ, ಒಡಿಪು, ಪುತ್ತೂರು ಬುಕ್ಕೊ ಕಾಸ್ರೋಡು ಈ ಏಳ್ ಕಡೆಟ್ಟ್ ತುಳುನಾಡ್ ನುಡಿ ಸಂಸ್ಕೃತಿಗ್ ಸಂಬಂಧೊ ಪಟ್ಟ್‌ದ್ ವಿಚಾರೊ ಕೂಟೊ, ಪ್ರಾತ್ಯಕ್ಷಿಕೆ, ಪ್ರದರ್ಶನೊ ದುಂಬಾಯಿ ನಮುನೆ ನಮುನೆದ ಪೊರ್ಲುದ ಕಾರ್ಯಕ್ರಮೊಲೆನ್, ಪಂತೊಲೆನ್ ನಡಪ್ಪವರ ನಿರ್ಧಾರೊ ಮಲ್ತ್‌ದ್, ಅಂಚನೆ ನಡಪ್ಪುಡಾದಾಂಡ್, ವಿಶೇಷವಾದ್ ತುಳುನಾಡ್‌ದ ಜಾನಪದೊ ಗೊಬ್ಬುಲೆನ ಪಂತೊಲೆಡ್ ಸುಮಾರ್ 1 ಲಕ್ಷದಾತ್ ಜನೊ ಪಾಲು ಪಡೆಯೆರ್. 12000 ಇನಾಮು ಕೊರ್ತ್‌ಂಡ್. ಇಂಚ ಭಾರೀ ಜನೊಕ್ಕುಲೆನು ಒಟ್ಟು ಮಲ್ತ್‌ನ ವಿಚಾರೊ ಗೊಬ್ಬುಲೆನ ಮಹತ್ವೊನು ತೆರಿಪ್ಪಾದ್ ಕೊರ್‌ಂಡ್. ಇಂಚ ತುಳುನಾಡ್‌ದ ಸಂಸ್ಕೃತಿ ಕೋಡೆ ಎಂಚ ಇತ್ತ್‌ಂಡ್? ಇನಿ ಎಂಚ ಉಂಡು? ಎಲ್ಲೆ ಎಂಚ ಇಪ್ಪೊಡು? ಪನ್ಪುನ ನಿಲೆಟ್ಟ್ ಸಮಗ್ರೊ ವಿಷಯೊಲೆನ್ ನೆಂಪು ಮಲ್ತೊನುನ ರೀತಿಡ್ ವಿಶ್ವ ತುಳು ಸಮ್ಮೇಳನೊ ಆಯೋಜನೆ ಆಂಡ್. ಮಾದರಿ ತುಳು ಗ್ರಾಮೊದ ರಚನೆ, ತುಳುವೆರ್‌ನ ತಿಂಡಿ ತಿನಸ್‌ಲೆನ ಮೇಳೊ, ತುಳುವೆರೆನ ಬೆನ್ನಿ ಬೇಸಾಯೊದ ಬಗೆ ಬಗೆತ್ತ ಪರಿಕರೊಲೆನ ಪ್ರದರ್ಶನೊ, ತುಳು ಜಾನಪದೊ ನಲಿಕೆಲೆನ"
+    },
+    {
+      "id": "ullal_abbakka_p07_scan",
+      "image_path": "datasets/subsets/regression/ocr_real_scans/ullal_abbakka_p07_scan.png",
+      "source_page": 7,
+      "crop_box_norm": [0.052, 0.185, 0.472, 0.442],
+      "lang": "kan+eng",
+      "contains_scan_artifacts": ["two_column_cast_table", "digit_kannada_mix"],
+      "expected_keywords": ["ಅಬ್ಬಕ್ಕ", "ಉಳ್ಳಾಲದ", "ಲಕ್ಷಪ್ಪ", "ಬಂಗರಸು", "ಮಂಗಳೂರ", "ತಿಮ್ಮಣ್ಣ ನಾಯಕ"],
+      "reference_text": "1. ಅಬ್ಬಕ್ಕ ರಾಣಿ ಉಳ್ಳಾಲದ ರಾಣಿ 30 ಪ್ರಾಯ\n2. ಲಕ್ಷಪ್ಪ ಬಂಗರಸು ಮಂಗಳೂರ ಅರಸ 35 ಪ್ರಾಯ\n3. ಕಾಮರಾಯ ಅರಸನ ಅಳಿಯ 28ರ ಪ್ರಾಯ\n4. ತಿರುಮಲೆ ಹತ್ತು ವರ್ಷ ಪ್ರಾಯದ - ರಾಣಿಯ ಮಗಳು\n5. ಚಿಕ್ಕರಾಯ ಎಳೆಯ ಪ್ರಾಯದ ರಾಣಿಯ ಮಗ\n6. ನಾಣರಪ್ಪಯ್ಯ ಉಳ್ಳಾಲದ ಮಂತ್ರಿ, ಬ್ರಾಹ್ಮಣ\n7. ತಿಮ್ಮಣ್ಣ ನಾಯಕ ಉಳ್ಳಾಲದ ಸೇನಾಧಿಕಾರಿ (ಗಟ್ಟಿ)\n8. ಚೆನ್ನ ಮೊಗವೀರ ಮುಖಂಡ ರಾಣಿಯ ಅಂಗರಕ್ಷಕ"
+    }
+  ]
+}

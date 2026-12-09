@@ -1,6 +1,6 @@
 # Tulu Model Validation & Regression Report
 
-- **Generated At**: `2026-12-09T20:05:36Z`
+- **Generated At**: `2026-12-09T20:15:56Z`
 - **Model Maturity Verdict**: `EXPERIMENTAL_ALPHA` (experimental research models — NOT production-ready until external held-out datasets and human review meet target thresholds)
 - **Bootstrap Resamples**: `1000` (`95% CI`, fixed seed `42`)
 
@@ -28,7 +28,19 @@
 - **Hybrid KN->EN**: BLEU `46.1904` `[37.2419, 55.0689]`, chrF `95.5397` `[91.6872, 98.5773]`
 - **Neural Seq2Seq Only**: BLEU `0.5134` `[0.2503, 0.7817]`, chrF `20.2864` `[16.2481, 24.9068]`
 
-## 5. Human Linguistic Review Status
+## 5. Text-to-Speech (TTS) — Acoustic Signal Sanity & Native-Speaker Protocol
+- **Scope Note**: Automated WAV checks measure format, amplitude, modulation, and spectral spread only; native Tulu speaker MOS/intelligibility/phoneme listening review is required before quality claims.
+- **Backend `system_tts`**: valid WAVs `6/6`, mean duration `1.292s`, mean RMS `0.1478`, envelope modulation std `0.0829`, spectral centroid spread `410.4 Hz`
+- **Backend `acoustic_formants`**: valid WAVs `6/6`, mean duration `0.842s`, mean RMS `0.1626`, envelope modulation std `0.0739`, spectral centroid spread `1556.0 Hz`
+- **Native Speaker Listening Sheet**: `datasets/subsets/regression/tts_human_eval_sheet.csv` -> `PENDING_NATIVE_SPEAKER_LISTENING_TEST` (`0` reviewed / `12` prompts)
+
+## 6. Measured Script Round-Trip Coverage
+- **Assigned Kannada Block (`U+0C80`–`U+0CFF`)**: `82/91` (`90.11%`; unmapped archaic/Vedic signs: `9`)
+- **Internal 1,000-Word Lexicon**: KN<->Tig `1000/1000` (`100.00%`), Codec `1000/1000` (`100.00%`), Latin `1000/1000` (`100.00%`)
+- **External AATA OCR Corpus (`n = 3931`)**: KN<->Tig `3931/3931` (`100.00%`), Codec `3509/3931` (`89.26%`), Latin `3770/3931` (`95.90%`)
+- **External Speech Manifest (`n = 289`)**: KN<->Tig `289/289` (`100.00%`), Codec `289/289` (`100.00%`), Latin `285/289` (`98.62%`)
+
+## 7. Human Linguistic Review Status (ASR & NMT)
 - **Worksheet**: `datasets/subsets/regression/human_review_sheet.csv`
 - **Status**: `PENDING_NATIVE_SPEAKER_REVIEW` (`0` reviewed / `55` items, `55` pending)
 - Ratings columns (`adequacy_1_to_5`, `fluency_1_to_5`, `script_accuracy_1_to_5`) remain blank until scored by native Tulu reviewers.

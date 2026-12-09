@@ -3,8 +3,8 @@
 Unit tests for the Tulu Custom Phonetic Codec & Discrete Symbol Engine.
 Verifies:
 1. Zero Microsoft Uniscribe / OS-shaping dependency.
-2. Complete 1-byte discrete symbol fidelity (0 - 255).
-3. Lossless round-tripping across Kannada, Tigalari Unicode 16.0, and Roman.
+2. Complete 1-byte discrete symbol coverage (0 - 255).
+3. Reversible round-tripping for supported Kannada, Tigalari Unicode 16.0, and Roman symbols.
 4. Compact serialization and >= 2.0x memory compression vs raw UTF-8.
 """
 
@@ -43,8 +43,8 @@ class TestTuluPhoneticCodec(unittest.TestCase):
         self.assertEqual(TuluSymbol.SPACE, 4)
         self.assertEqual(TuluSymbol.NEWLINE, 5)
 
-    def test_kannada_lossless_roundtrip(self):
-        """Verify standard Kannada words round-trip losslessly through custom discrete IDs."""
+    def test_kannada_codec_roundtrip(self):
+        """Verify standard Kannada words round-trip through custom discrete IDs on supported symbols."""
         test_words = [
             "ನಮಸ್ಕಾರ",
             "ಸೊಲ್ಮೆಲು",

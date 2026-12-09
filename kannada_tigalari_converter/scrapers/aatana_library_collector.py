@@ -253,7 +253,7 @@ def ocr_pdf_pages(
 
             # Fast path: Check if page already has native digital text stream
             native_text = page.get_text("text").strip()
-            # If native text has substantial Kannada characters, use it directly (faster & 100% accurate)
+            # If native text has substantial Kannada characters, extract it directly (faster and avoids OCR noise)
             kannada_chars = sum(1 for c in native_text if "KANNADA" in unicodedata.name(c, ""))
             if kannada_chars >= 40:
                 cleaned_text = clean_raw_ocr_text(native_text)

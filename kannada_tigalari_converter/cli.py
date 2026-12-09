@@ -458,7 +458,7 @@ def create_web_handler(web_dir: Optional[str] = None):
                         "master_corpus_present": os.path.exists(os.path.join(DATASETS_DIR, "tulu_master_consolidated_corpus.csv")),
                     },
                     "capabilities": [
-                        "lossless_transliteration",
+                        "kannada_tigalari_transliteration",
                         "sentence_translation_sov_svo",
                         "agglutinative_morphology",
                         "speech_to_text_whisper",

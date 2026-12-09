@@ -195,31 +195,55 @@ class TestKannadaEnglishTranslator(unittest.TestCase):
 
 
 class TestMultiLanguageTTS(unittest.TestCase):
-    """Verifies TTS formant synthesis across Tulu, Kannada, and English phoneme sets."""
+    """Verifies WAV container validity and acoustic signal modulation across TTS backends (does not measure perceptual naturalness)."""
+
+    @staticmethod
+    def _decode_acoustics(audio_b64: str):
+        import base64
+        from kannada_tigalari_converter.evaluation import inspect_wav_acoustics
+        return inspect_wav_acoustics(base64.b64decode(audio_b64))
 
     def test_tulu_speech_synthesis(self):
         res = TuluTTSEngine.synthesize_speech("solmelu", language="tulu")
         self.assertTrue(res["success"])
         self.assertEqual(res["language_profile"], "tulu")
-        self.assertTrue(len(res["audio_base64"]) > 100)
+        metrics = self._decode_acoustics(res["audio_base64"])
+        self.assertTrue(metrics["valid_pcm16_wav"])
+        self.assertGreater(metrics["duration_sec"], 0.2)
+        self.assertGreater(metrics["rms"], 0.03)
+        self.assertLessEqual(metrics["peak"], 1.0)
+        self.assertGreater(metrics["envelope_rms_std"], 0.015)
 
     def test_kannada_speech_synthesis(self):
         res = TuluTTSEngine.synthesize_speech("namaskaara", language="kannada")
         self.assertTrue(res["success"])
         self.assertEqual(res["language_profile"], "kannada")
-        self.assertTrue(len(res["audio_base64"]) > 100)
+        metrics = self._decode_acoustics(res["audio_base64"])
+        self.assertTrue(metrics["valid_pcm16_wav"])
+        self.assertGreater(metrics["rms"], 0.03)
 
     def test_english_speech_synthesis(self):
         res = TuluTTSEngine.synthesize_speech("Thank you very much", language="english")
         self.assertTrue(res["success"])
         self.assertEqual(res["language_profile"], "english")
-        self.assertTrue(len(res["audio_base64"]) > 100)
+        metrics = self._decode_acoustics(res["audio_base64"])
+        self.assertTrue(metrics["valid_pcm16_wav"])
+        self.assertGreater(metrics["duration_sec"], 0.3)
 
     def test_articulatory_phoneme_formant_tts(self):
-        res = TuluTTSEngine.synthesize_speech("ಕೋಡೆ್ ಉಂಡು್", language="tulu", prefer_formant=True)
-        self.assertTrue(res["success"])
-        self.assertEqual(res["source_mode"], "acoustic_formants")
-        self.assertGreater(len(res["audio_base64"]), 1000)
+        res_sib = TuluTTSEngine.synthesize_speech("ಸೊಲ್ಮೆಲು", language="tulu", prefer_formant=True)
+        res_vow = TuluTTSEngine.synthesize_speech("ಉಂಡು್", language="tulu", prefer_formant=True)
+        self.assertTrue(res_sib["success"])
+        self.assertEqual(res_sib["source_mode"], "acoustic_formants")
+        m_sib = self._decode_acoustics(res_sib["audio_base64"])
+        m_vow = self._decode_acoustics(res_vow["audio_base64"])
+        self.assertTrue(m_sib["valid_pcm16_wav"])
+        self.assertTrue(m_vow["valid_pcm16_wav"])
+        self.assertEqual(m_sib["sample_rate"], 16000)
+        self.assertGreater(m_sib["envelope_rms_std"], 0.015)
+        # Sibilant-initial utterance must exhibit higher zero-crossing & spectral centroid than vowel/nasal utterance
+        self.assertGreater(m_sib["spectral_centroid_hz"], m_vow["spectral_centroid_hz"])
+        self.assertGreater(m_sib["zcr"], m_vow["zcr"])
 
 
 if __name__ == "__main__":

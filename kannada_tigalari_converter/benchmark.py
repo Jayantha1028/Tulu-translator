@@ -26,7 +26,80 @@ from kannada_tigalari_converter.vision.stroke_recognizer import CharacterStrokeR
 
 
 class TuluBenchmarkSuite:
-    """Zero-burden benchmark runner measuring throughput, latency, and memory."""
+    """Zero-burden benchmark runner measuring throughput, latency, memory, and round-trip coverage."""
+
+    @staticmethod
+    def measure_roundtrip_coverage() -> Dict[str, Any]:
+        """Measure actual round-trip character/item coverage across scripts, blocks, and external corpora."""
+        import csv
+        import unicodedata
+        from kannada_tigalari_converter.core.kannada_tigalari import (
+            kannada_to_tigalari,
+            tigalari_to_kannada,
+        )
+        from kannada_tigalari_converter.core.tulu_phonetic import (
+            kannada_to_latin,
+            latin_to_kannada,
+        )
+        from kannada_tigalari_converter.core.tulu_phonetic_codec import TuluPhoneticCodec
+        from kannada_tigalari_converter.lexicon.words_dataset_250 import WORDS_DATASET_250
+
+        codec = TuluPhoneticCodec()
+
+        # 1. Assigned Unicode Kannada block (U+0C80..U+0CFF) codepoint coverage
+        kn_block = [chr(cp) for cp in range(0x0C80, 0x0D00) if unicodedata.category(chr(cp))[0] != "C"]
+        kn_mapped = [c for c in kn_block if kannada_to_tigalari(c) != c]
+        kn_rt_exact = [c for c in kn_mapped if tigalari_to_kannada(kannada_to_tigalari(c)) == c]
+        unmapped_codepoints = [f"U+{ord(c):04X}" for c in kn_block if kannada_to_tigalari(c) == c]
+
+        def _measure_texts(texts):
+            total = len(texts)
+            kn_tig_exact = 0
+            codec_exact = 0
+            latin_exact = 0
+            for t in texts:
+                if tigalari_to_kannada(kannada_to_tigalari(t)) == t:
+                    kn_tig_exact += 1
+                if codec.decode(codec.encode(t), target_format="kannada") == t:
+                    codec_exact += 1
+                if latin_to_kannada(kannada_to_latin(t)) == t:
+                    latin_exact += 1
+            return {
+                "total": total,
+                "kn_tigalari_exact": kn_tig_exact,
+                "kn_tigalari_pct": (100.0 * kn_tig_exact / total) if total else 0.0,
+                "codec_exact": codec_exact,
+                "codec_pct": (100.0 * codec_exact / total) if total else 0.0,
+                "latin_exact": latin_exact,
+                "latin_pct": (100.0 * latin_exact / total) if total else 0.0,
+            }
+
+        subsets_dir = os.path.join(PARENT_DIR, "datasets", "subsets")
+        corpora: Dict[str, Any] = {
+            "internal_250": _measure_texts([w["kannada"].strip() for w in WORDS_DATASET_250 if w.get("kannada")]),
+            "internal_1000": _measure_texts([w["kannada"].strip() for w in WORDS_DATASET_1000 if w.get("kannada")]),
+        }
+
+        for key, rel_path, col in [
+            ("external_aatana_ocr", "aatana_ocr_merged.csv", "kannada"),
+            ("external_real_speech", "real_speech_manifest.csv", "tulu_kannada"),
+        ]:
+            csv_path = os.path.join(subsets_dir, rel_path)
+            if os.path.isfile(csv_path):
+                with open(csv_path, "r", encoding="utf-8") as f:
+                    rows = [r[col].strip() for r in csv.DictReader(f) if (r.get(col) or "").strip()]
+                corpora[key] = _measure_texts(rows)
+
+        return {
+            "kannada_block": {
+                "assigned_codepoints": len(kn_block),
+                "mapped_to_tigalari": len(kn_mapped),
+                "roundtrip_exact": len(kn_rt_exact),
+                "coverage_pct": (100.0 * len(kn_rt_exact) / len(kn_block)) if kn_block else 0.0,
+                "unmapped_codepoints": unmapped_codepoints,
+            },
+            "corpora": corpora,
+        }
 
     @staticmethod
     def benchmark_transliteration() -> Dict[str, Any]:
@@ -45,12 +118,15 @@ class TuluBenchmarkSuite:
         elapsed = time.perf_counter() - start_time
         throughput = (words_count * 2) / elapsed if elapsed > 0 else 0
 
+        coverage = TuluBenchmarkSuite.measure_roundtrip_coverage()
         return {
             "total_words": words_count,
+            "exact_roundtrips": exact_roundtrips,
             "roundtrip_accuracy": (exact_roundtrips / words_count) * 100.0,
             "elapsed_seconds": elapsed,
             "throughput_wps": throughput,
             "avg_latency_ms": (elapsed / (words_count * 2)) * 1000.0,
+            "measured_roundtrip_coverage": coverage,
         }
 
     @staticmethod
@@ -171,8 +247,16 @@ class TuluBenchmarkSuite:
         print("=" * 70)
 
         t = report["transliteration"]
-        print(f" 🔤 Transliteration (1,000 words, Roundtrip)")
-        print(f"    - Accuracy:         {t['roundtrip_accuracy']:.2f}% (Lossless)")
+        cov = t.get("measured_roundtrip_coverage", {})
+        blk = cov.get("kannada_block", {})
+        corp = cov.get("corpora", {})
+        aatana = corp.get("external_aatana_ocr")
+        print(f" 🔤 Transliteration ({t['total_words']:,} lexicon words + external corpora)")
+        print(f"    - Lexicon KN<->Tig: {t.get('exact_roundtrips', t['total_words'])}/{t['total_words']} ({t['roundtrip_accuracy']:.2f}% measured coverage)")
+        if blk:
+            print(f"    - KN Block U+0C80..0CFF: {blk['roundtrip_exact']}/{blk['assigned_codepoints']} codepoints mapped ({blk['coverage_pct']:.2f}%)")
+        if aatana:
+            print(f"    - AATA OCR ({aatana['total']} sents): KN<->Tig {aatana['kn_tigalari_pct']:.2f}% | Codec {aatana['codec_pct']:.2f}% | Latin {aatana['latin_pct']:.2f}%")
         print(f"    - Throughput:       {t['throughput_wps']:,.0f} words/sec")
         print(f"    - Latency per word: {t['avg_latency_ms']:.4f} ms")
 
@@ -200,6 +284,10 @@ class TuluBenchmarkSuite:
     def save_markdown_report(report: Dict[str, Any], file_path: str):
         """Export benchmark findings to a clean Markdown report."""
         t = report["transliteration"]
+        cov = t.get("measured_roundtrip_coverage", {})
+        blk = cov.get("kannada_block", {})
+        corp = cov.get("corpora", {})
+        aatana = corp.get("external_aatana_ocr")
         s = report["sentence_translation"]
         m = report["morphology"]
         k = report["stroke_recognition"]
@@ -212,18 +300,20 @@ For empirical ML validation (WER/CER, BLEU, chrF, 95% confidence intervals), run
 
 ## Summary Metrics
 
-| Component | Metric | Result | Target SLA | Conformance |
+| Component | Metric | Result | Scope / Target | Status |
 | :--- | :--- | :--- | :--- | :---: |
-| **Transliteration** | Roundtrip Accuracy | **{t['roundtrip_accuracy']:.2f}%** | 100.0% | Pass |
+| **Transliteration** | Measured KN<->Tig Coverage (Lexicon) | **{t.get('exact_roundtrips', t['total_words'])}/{t['total_words']} ({t['roundtrip_accuracy']:.2f}%)** | Supported codepoints (`{blk.get('roundtrip_exact', 'N/A')}/{blk.get('assigned_codepoints', 'N/A')}` KN block = `{blk.get('coverage_pct', 0.0):.2f}%`) | Measured |
+{f"| **External OCR Corpus** | Codec / Latin Round-Trip ({aatana['total']} sents) | **Codec {aatana['codec_exact']}/{aatana['total']} ({aatana['codec_pct']:.2f}%) · Latin {aatana['latin_exact']}/{aatana['total']} ({aatana['latin_pct']:.2f}%)** | KN<->Tig `{aatana['kn_tigalari_exact']}/{aatana['total']} ({aatana['kn_tigalari_pct']:.2f}%)` | Measured |" if aatana else ""}
 | **Transliteration** | Throughput | **{t['throughput_wps']:,.0f} wps** | > 10,000 wps | Pass |
 | **Sentence Translator** | Average Latency | **{s['avg_latency_ms']:.4f} ms** | < 1.0 ms | Pass |
 | **Morphological Parser** | Average Latency | **{m['avg_latency_ms']:.4f} ms** | < 2.0 ms | Pass |
 | **Magic Slate OCR** | Stroke Latency | **{k['avg_latency_ms']:.4f} ms** | < 5.0 ms | Pass |
 | **System Footprint** | Peak Memory RAM | **{report['peak_memory_mb']:.2f} MB** | < 50.0 MB | Pass |
 
-## Conformance Verification
-- **Unicode 16.0 Tigalari (`U+11380`–`U+113FF`)**: 100% compliant.
-- **Tulu Phonology Features**: Epenthetic vowels (`ೆ್`), archaic retroflex consonants (`ಱ`, `ೞ`), and virama handling fully verified.
+## Measured Coverage & Scope Notes
+- **Unicode 16.0 Tigalari (`U+11380`–`U+113FF`)**: Measured Kannada block (`U+0C80`–`U+0CFF`) mapping coverage is `{blk.get('roundtrip_exact', 0)}/{blk.get('assigned_codepoints', 0)}` (`{blk.get('coverage_pct', 0.0):.2f}%`); unmapped rare/archaic signs: `{", ".join(blk.get('unmapped_codepoints', [])) or "none"}`.
+- **External Corpora Coverage**: Exact round-trip rates vary by representation (`KN<->Tig`, discrete 1-byte `Codec`, and `KN<->Latin` due to smart quotes, apostrophes, and ambiguous phoneme clusters).
+- **Tulu Phonology Features**: Epenthetic vowels (`ೆ್`), archaic retroflex consonants (`ಱ`, `ೞ`), and virama handling covered on supported mappings.
 - **Total Benchmark Duration**: `{report['wall_elapsed_seconds']:.2f} seconds`.
 """
         with open(file_path, "w", encoding="utf-8") as f:

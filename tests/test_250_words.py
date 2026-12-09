@@ -1,8 +1,8 @@
 """
 Comprehensive 250-Word Unit Test Suite for Tulu-Tigalari & Kannada Transliteration.
 Compares 250 real-world input words across 10 categories, validating:
-  1. Kannada -> Tigalari Unicode 16.0 fidelity
-  2. Tigalari -> Kannada 100% lossless roundtrip
+  1. Kannada -> Tigalari Unicode 16.0 mapping coverage
+  2. Tigalari -> Kannada reverse roundtrip on the 250-word lexicon
   3. Latin Phonetic -> Kannada accuracy
   4. End-to-end Latin -> Tigalari conversion
   5. Script auto-detection
@@ -72,7 +72,7 @@ class Test250WordsFidelity(unittest.TestCase):
         )
 
     def test_03_tigalari_to_kannada_roundtrip_all_250(self):
-        """Tests 100% lossless reverse roundtrip from Tigalari back to Kannada for all 250 words."""
+        """Tests reverse roundtrip from Tigalari back to Kannada across all 250 lexicon words."""
         mismatches = []
         for w in WORDS_DATASET_250:
             tig = w["expected_tigalari"]

@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-09T20:05:36Z",
+  "generated_at": "2026-12-09T20:15:56Z",
   "seed": 42,
   "bootstrap_resamples": 1000,
   "readiness_verdict": "EXPERIMENTAL_ALPHA",
@@ -250,6 +250,95 @@
         "ci_95_high": 24.9068,
         "n": 103,
         "n_boot": 1000
+      }
+    }
+  },
+  "tts": {
+    "signal_sanity_only": true,
+    "perceptual_quality_claim": "Automated WAV checks measure format, amplitude, modulation, and spectral spread only; native Tulu speaker MOS/intelligibility/phoneme listening review is required before quality claims.",
+    "backends": {
+      "system_tts": {
+        "num_prompts": 6,
+        "valid_wav_count": 6,
+        "mean_duration_sec": 1.292,
+        "mean_rms": 0.1478,
+        "mean_envelope_std": 0.0829,
+        "spectral_centroid_spread_hz": 410.4
+      },
+      "acoustic_formants": {
+        "num_prompts": 6,
+        "valid_wav_count": 6,
+        "mean_duration_sec": 0.842,
+        "mean_rms": 0.1626,
+        "mean_envelope_std": 0.0739,
+        "spectral_centroid_spread_hz": 1556.0
+      }
+    },
+    "human_listening_eval": {
+      "sheet_path": "datasets/subsets/regression/tts_human_eval_sheet.csv",
+      "total_items": 12,
+      "reviewed_count": 0,
+      "pending_count": 12,
+      "status": "PENDING_NATIVE_SPEAKER_LISTENING_TEST",
+      "mean_mos_naturalness_1_to_5": null,
+      "mean_intelligibility_1_to_5": null,
+      "mean_tulu_phoneme_accuracy_1_to_5": null
+    }
+  },
+  "roundtrip_coverage": {
+    "kannada_block": {
+      "assigned_codepoints": 91,
+      "mapped_to_tigalari": 82,
+      "roundtrip_exact": 82,
+      "coverage_pct": 90.10989010989012,
+      "unmapped_codepoints": [
+        "U+0C80",
+        "U+0C84",
+        "U+0CBC",
+        "U+0CD5",
+        "U+0CD6",
+        "U+0CDD",
+        "U+0CF1",
+        "U+0CF2",
+        "U+0CF3"
+      ]
+    },
+    "corpora": {
+      "internal_250": {
+        "total": 250,
+        "kn_tigalari_exact": 250,
+        "kn_tigalari_pct": 100.0,
+        "codec_exact": 250,
+        "codec_pct": 100.0,
+        "latin_exact": 250,
+        "latin_pct": 100.0
+      },
+      "internal_1000": {
+        "total": 1000,
+        "kn_tigalari_exact": 1000,
+        "kn_tigalari_pct": 100.0,
+        "codec_exact": 1000,
+        "codec_pct": 100.0,
+        "latin_exact": 1000,
+        "latin_pct": 100.0
+      },
+      "external_aatana_ocr": {
+        "total": 3931,
+        "kn_tigalari_exact": 3931,
+        "kn_tigalari_pct": 100.0,
+        "codec_exact": 3509,
+        "codec_pct": 89.26481811243958,
+        "latin_exact": 3770,
+        "latin_pct": 95.90435003815823
+      },
+      "external_real_speech": {
+        "total": 289,
+        "kn_tigalari_exact": 289,
+        "kn_tigalari_pct": 100.0,
+        "codec_exact": 289,
+        "codec_pct": 100.0,
+        "latin_exact": 285,
+        "latin_pct": 98.6159169550173
       }
     }
   },

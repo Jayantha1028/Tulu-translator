@@ -7,8 +7,16 @@ interactive Magic Slate supporting Tigalari/Kannada vowels, consonants, digits, 
 
 from __future__ import annotations
 
+import json
 import math
+import os
 from typing import Any, Dict, List, Optional, Tuple
+
+from ..core.paths import DATASETS_DIR
+
+DEFAULT_EXTERNAL_TEMPLATES_PATH = os.path.join(
+    DATASETS_DIR, "subsets", "regression", "external_stroke_templates.json"
+)
 
 
 class StrokePoint:
@@ -86,8 +94,10 @@ class CharacterStrokeRecognizer:
         "A":   (3.0, 1.10, 0.75, 2.4, 0.5,  0.1),
     }
 
-    def __init__(self) -> None:
-        self._custom_templates: Dict[str, List[List[Tuple[float, float]]]] = {}
+    def __init__(self, templates_path: Optional[str] = None) -> None:
+        self._custom_templates: Dict[str, List[List[List[Tuple[float, float]]]]] = {}
+        if templates_path:
+            self.load_external_templates(templates_path)
 
     @staticmethod
     def _resample_stroke(stroke: List[Dict[str, float]], n_pts: int = 16) -> List[Tuple[float, float]]:
@@ -135,7 +145,76 @@ class CharacterStrokeRecognizer:
         """Register a custom handwritten stroke template for DTW matching."""
         if strokes and any(len(s) >= 2 for s in strokes):
             normed, _, _ = self._normalize_strokes(strokes)
-            self._custom_templates[symbol] = normed
+            self._custom_templates.setdefault(symbol, []).append(normed)
+
+    def register_external_templates(self, data: Dict[str, Any]) -> int:
+        """Load external stroke templates from a parsed dict mapping or `{'templates': [...]}` schema."""
+        count = 0
+        if "templates" in data and isinstance(data["templates"], list):
+            for entry in data["templates"]:
+                sym = entry.get("symbol")
+                strokes = entry.get("strokes")
+                if sym and strokes:
+                    self.register_template(sym, strokes)
+                    count += 1
+        else:
+            for sym, samples in data.items():
+                if not isinstance(samples, list):
+                    continue
+                # Accept either a single strokes list [[{x,y}, ...], ...] or list of exemplars
+                if samples and isinstance(samples[0], list) and samples[0] and isinstance(samples[0][0], dict):
+                    self.register_template(sym, samples)
+                    count += 1
+                else:
+                    for strokes in samples:
+                        if isinstance(strokes, list):
+                            self.register_template(sym, strokes)
+                            count += 1
+        return count
+
+    def load_external_templates(self, json_path: Optional[str] = None) -> int:
+        """Load external stroke template exemplars from a JSON dataset file."""
+        target = json_path or DEFAULT_EXTERNAL_TEMPLATES_PATH
+        with open(target, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        return self.register_external_templates(data)
+
+    @staticmethod
+    def _rotate_strokes_deg(strokes: List[List[Dict[str, float]]], angle_deg: float) -> List[List[Dict[str, float]]]:
+        """Rotate raw stroke coordinates in-plane around their centroid."""
+        if abs(angle_deg) < 1e-6:
+            return strokes
+        pts = [p for s in strokes for p in s]
+        cx = sum(float(p["x"]) for p in pts) / len(pts)
+        cy = sum(float(p["y"]) for p in pts) / len(pts)
+        rad = math.radians(angle_deg)
+        cos_a, sin_a = math.cos(rad), math.sin(rad)
+        out: List[List[Dict[str, float]]] = []
+        for s in strokes:
+            rot_s = []
+            for p in s:
+                dx = float(p["x"]) - cx
+                dy = float(p["y"]) - cy
+                rot_s.append({"x": cx + dx * cos_a - dy * sin_a, "y": cy + dx * sin_a + dy * cos_a})
+            out.append(rot_s)
+        return out
+
+    @staticmethod
+    def _straight_line_residual(stroke: List[Dict[str, float]]) -> Tuple[float, float, float]:
+        """Return (end_to_end_length, max_perp_residual_ratio, abs_slope_or_inv) for straight-stroke checks."""
+        x0, y0 = float(stroke[0]["x"]), float(stroke[0]["y"])
+        x1, y1 = float(stroke[-1]["x"]), float(stroke[-1]["y"])
+        dx, dy = x1 - x0, y1 - y0
+        chord = math.hypot(dx, dy)
+        if chord < 1e-6:
+            return 0.0, 1.0, 1.0
+        max_perp = 0.0
+        for p in stroke:
+            px, py = float(p["x"]), float(p["y"])
+            perp = abs(dy * (px - x0) - dx * (py - y0)) / chord
+            if perp > max_perp:
+                max_perp = perp
+        return chord, max_perp / chord, abs(dy) / max(abs(dx), 1e-6)
 
     @staticmethod
     def _stroke_sequence_distance(seq_a: List[Tuple[float, float]], seq_b: List[Tuple[float, float]]) -> float:
@@ -182,26 +261,43 @@ class CharacterStrokeRecognizer:
         stroke_count = len(strokes)
         aspect = feats[1]
 
-        # Deterministic primitive line & vertical bar checks
+        # Deterministic primitive line & vertical bar checks (resilient to noise & slant up to ~22 deg)
         if stroke_count == 1:
-            if aspect > 2.0 and feats[3] < 1.35:
+            chord, perp_ratio, slope = self._straight_line_residual(strokes[0])
+            diag = math.hypot(w, h)
+            is_straight = chord > 0.72 * max(diag, 1e-4) and perp_ratio <= 0.16
+            if is_straight and slope <= 0.42:
                 symbol = "LINE"
                 candidates = [("LINE", 0.96), ("-", 0.72), ("1", 0.30)]
                 return self._format_result(symbol, stroke_count, aspect, 0.96, candidates)
-            if aspect < 0.4 and feats[3] < 1.35:
+            if is_straight and slope >= 2.38:
                 symbol = "1"
                 candidates = [("1", 0.95), ("LINE", 0.45), ("ಇ", 0.30)]
                 return self._format_result(symbol, stroke_count, aspect, 0.95, candidates)
 
-        # Rank user custom DTW templates first if registered
+        # Rank external / custom DTW templates across candidate slant angles (-20 to +20 deg)
         ranked: List[Tuple[str, float]] = []
-        flat_input = [pt for s in normed for pt in s]
-        for sym, tmpl_strokes in self._custom_templates.items():
-            flat_tmpl = [pt for s in tmpl_strokes for pt in s]
-            dtw_d = self._stroke_sequence_distance(flat_input, flat_tmpl)
-            stroke_pen = abs(len(tmpl_strokes) - stroke_count) * 0.25
-            conf = max(0.05, min(0.99, math.exp(-3.2 * (dtw_d + stroke_pen))))
-            ranked.append((sym, conf))
+        if self._custom_templates:
+            rot_variants: List[Tuple[float, List[Tuple[float, float]]]] = []
+            for deg in (0.0, -10.0, 10.0, -20.0, 20.0):
+                r_strokes = self._rotate_strokes_deg(strokes, deg)
+                r_normed, _, _ = self._normalize_strokes(r_strokes)
+                rot_variants.append((abs(deg), [pt for s in r_normed for pt in s]))
+
+            for sym, exemplars in self._custom_templates.items():
+                best_conf = 0.0
+                for tmpl_strokes in exemplars:
+                    flat_tmpl = [pt for s in tmpl_strokes for pt in s]
+                    stroke_pen = abs(len(tmpl_strokes) - stroke_count) * 0.25
+                    best_dtw = float("inf")
+                    for abs_deg, flat_in in rot_variants:
+                        dtw_d = self._stroke_sequence_distance(flat_in, flat_tmpl) + (0.008 * abs_deg / 20.0)
+                        if dtw_d < best_dtw:
+                            best_dtw = dtw_d
+                    conf = max(0.05, min(0.99, math.exp(-3.2 * (best_dtw + stroke_pen))))
+                    if conf > best_conf:
+                        best_conf = conf
+                ranked.append((sym, best_conf))
 
         # Score against structural prototypes
         weights = (1.6, 1.0, 1.3, 0.45, 0.55, 0.55)

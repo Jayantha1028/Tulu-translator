@@ -147,6 +147,84 @@ class TestModelValidationAndRegression(unittest.TestCase):
             self.assertEqual(s2["mean_adequacy_1_to_5"], 5.0)
             self.assertEqual(s2["status"], "PENDING_NATIVE_SPEAKER_REVIEW")
 
+    def test_tts_signal_sanity_and_native_listening_protocol(self):
+        from kannada_tigalari_converter.evaluation import evaluate_tts_regression
+
+        res = evaluate_tts_regression(write_artifacts=False)
+        self.assertTrue(res["signal_sanity_only"])
+        self.assertIn("native Tulu speaker", res["perceptual_quality_claim"])
+        self.assertIn("acoustic_formants", res["backends"])
+        fmt = res["backends"]["acoustic_formants"]
+        self.assertEqual(fmt["valid_wav_count"], fmt["num_prompts"])
+        self.assertGreater(fmt["spectral_centroid_spread_hz"], 200.0)
+        self.assertEqual(
+            res["human_listening_eval"]["status"], "PENDING_NATIVE_SPEAKER_LISTENING_TEST"
+        )
+
+    def test_tts_human_eval_sheet_preserves_speaker_ratings(self):
+        from kannada_tigalari_converter.evaluation import sync_tts_human_eval_sheet
+
+        rows = [
+            {
+                "prompt_id": "tcy_solmelu",
+                "language": "tulu",
+                "source_mode": "acoustic_formants",
+                "phonetic_focus": "sibilant_plus_lateral",
+                "input_text": "ಸೊಲ್ಮೆಲು",
+                "latin_phonetic": "solmelu",
+                "duration_sec": 0.48,
+                "rms": 0.176,
+                "spectral_centroid_hz": 3349.8,
+            },
+            {
+                "prompt_id": "tcy_undu",
+                "language": "tulu",
+                "source_mode": "acoustic_formants",
+                "phonetic_focus": "epenthetic_half_u",
+                "input_text": "ಉಂಡು್",
+                "latin_phonetic": "unDu",
+                "duration_sec": 0.35,
+                "rms": 0.160,
+                "spectral_centroid_hz": 1817.0,
+            },
+        ]
+        with tempfile.TemporaryDirectory() as tmpdir:
+            sheet = os.path.join(tmpdir, "tts_eval.csv")
+            s1 = sync_tts_human_eval_sheet(rows, sheet_path=sheet)
+            self.assertEqual(s1["reviewed_count"], 0)
+            self.assertEqual(s1["pending_count"], 2)
+            self.assertEqual(s1["status"], "PENDING_NATIVE_SPEAKER_LISTENING_TEST")
+
+            with open(sheet, "r", encoding="utf-8") as f:
+                loaded = list(csv.DictReader(f))
+            loaded[0]["mos_naturalness_1_to_5"] = "3"
+            loaded[0]["intelligibility_1_to_5"] = "4"
+            loaded[0]["tulu_phoneme_accuracy_1_to_5"] = "4"
+            loaded[0]["native_speaker_dialect"] = "Common/Udupi Tulu"
+            loaded[0]["reviewer_id"] = "native_tcy_listener_1"
+            with open(sheet, "w", encoding="utf-8", newline="") as f:
+                w = csv.DictWriter(f, fieldnames=list(loaded[0].keys()))
+                w.writeheader()
+                w.writerows(loaded)
+
+            s2 = sync_tts_human_eval_sheet(rows, sheet_path=sheet)
+            self.assertEqual(s2["reviewed_count"], 1)
+            self.assertEqual(s2["pending_count"], 1)
+            self.assertEqual(s2["mean_mos_naturalness_1_to_5"], 3.0)
+            self.assertEqual(s2["mean_tulu_phoneme_accuracy_1_to_5"], 4.0)
+            self.assertEqual(s2["status"], "PENDING_NATIVE_SPEAKER_LISTENING_TEST")
+
+    def test_measured_roundtrip_coverage_reports_unmapped_codepoints(self):
+        from kannada_tigalari_converter.benchmark import TuluBenchmarkSuite
+
+        cov = TuluBenchmarkSuite.measure_roundtrip_coverage()
+        blk = cov["kannada_block"]
+        self.assertGreater(blk["assigned_codepoints"], 85)
+        self.assertLess(blk["roundtrip_exact"], blk["assigned_codepoints"])
+        self.assertGreater(len(blk["unmapped_codepoints"]), 0)
+        self.assertIn("internal_1000", cov["corpora"])
+        self.assertEqual(cov["corpora"]["internal_1000"]["kn_tigalari_exact"], 1000)
+
 
 if __name__ == "__main__":
     unittest.main()

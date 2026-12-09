@@ -10,7 +10,7 @@ Architectural Principle:
 2. INTERNAL ENGINE: Converts all phonemes, vowels, consonants, conjuncts, and
                     diacritics into our own atomic, 1-byte discrete integer IDs
                     (TuluCodes: 0 to 255). No multi-byte UTF-8 bloat, no token
-                    fragmentation, 100% deterministic math.
+                    fragmentation, deterministic rule-based symbol mapping (measured round-trip coverage reported per corpus).
 3. OUTPUT BOUNDARY: Decodes custom IDs back to official Unicode 16.0 Tigalari
                     (U+11380-U+113FF), Kannada script, or Roman ASCII for display.
 """

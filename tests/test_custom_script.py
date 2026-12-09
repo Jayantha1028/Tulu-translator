@@ -54,8 +54,8 @@ class TestCustomScriptSwitch(unittest.TestCase):
         for cp in codepoints:
             self.assertTrue(0xE880 <= cp <= 0xE8DF, f"Expected PUA codepoint, got U+{cp:04X}")
 
-    def test_lossless_roundtrip_unicode_to_custom(self):
-        """Tests 100% bidirectional lossless roundtrip between Unicode 16.0 and Custom PUA."""
+    def test_roundtrip_unicode_to_custom(self):
+        """Tests bidirectional offset roundtrip between supported Unicode 16.0 and Custom PUA codepoints."""
         test_phrases = [
             "ಸೊಲ್ಮೆಲು",
             "ನಮಸ್ಕಾರ",

@@ -49,10 +49,10 @@ from kannada_tigalari_converter.lexicon.tulu_dictionary import lookup_tulu, TULU
 
 
 class TestComplexLigaturesAndConjuncts(unittest.TestCase):
-    """Rigorous tests for complex ligatures, deep consonant stacks, and roundtrip fidelity."""
+    """Rigorous tests for complex ligatures, deep consonant stacks, and roundtrip behavior."""
 
     def test_triple_consonant_stack_strya(self):
-        """Triple stack: ಸ್ತ್ರ್ಯ (sa + ta + ra + ya) -> Tigalari and lossless roundtrip."""
+        """Triple stack: ಸ್ತ್ರ್ಯ (sa + ta + ra + ya) -> Tigalari and reverse roundtrip."""
         kn = "ಸ್ತ್ರ್ಯ"
         tig = kannada_to_tigalari(kn)
         self.assertTrue(len(tig) > 0)
@@ -82,7 +82,7 @@ class TestComplexLigaturesAndConjuncts(unittest.TestCase):
         for word in clusters:
             tig = kannada_to_tigalari(word)
             rt = tigalari_to_kannada(tig)
-            self.assertEqual(rt, word, f"Lossless roundtrip failed for aspirate {word}")
+            self.assertEqual(rt, word, f"Roundtrip failed for aspirate {word}")
 
     def test_retroflex_and_rare_characters(self):
         """Rare Dravidian & Vedic phonemes: ಳ (LLA), ಱ (RRA), ೞ (LLLA), ಙ (NGA), ಞ (NYA)."""

@@ -8,13 +8,16 @@ and native-speaker human review status).
 
 from __future__ import annotations
 
+import base64
 import csv
+import io
 import json
 import math
 import os
 import random
 import re
 import time
+import wave
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 from .core.paths import MODELS_DIR, ROOT_DIR, SUBSETS_DIR, resolve_dataset_path
@@ -561,6 +564,224 @@ def sync_human_review_sheet(review_rows: List[Dict[str, Any]], sheet_path: Optio
     }
 
 
+TTS_EVAL_SAMPLES: List[Dict[str, str]] = [
+    {"prompt_id": "tcy_solmelu", "language": "tulu", "text": "ಸೊಲ್ಮೆಲು", "phonetic_focus": "sibilant_plus_lateral"},
+    {"prompt_id": "tcy_undu", "language": "tulu", "text": "ಉಂಡು್", "phonetic_focus": "epenthetic_half_u"},
+    {"prompt_id": "tcy_barsa", "language": "tulu", "text": "ಕೋಡೆ್ ಮಲ್ಲ ಬರ್ಸ ಬತ್ತ್ಂಡ್", "phonetic_focus": "retroflex_clusters_and_half_vowels"},
+    {"prompt_id": "tcy_question", "language": "tulu", "text": "ಈರ್ ಎಂಚ ಉಲ್ಲರ್?", "phonetic_focus": "interrogative_prosody"},
+    {"prompt_id": "tcy_imperative", "language": "tulu", "text": "ದಯಮಲ್ತ್ ಕುಲ್ಲುಲೆ", "phonetic_focus": "politeness_geminate_lateral"},
+    {"prompt_id": "kn_namaskara", "language": "kannada", "text": "ನಮಸ್ಕಾರ", "phonetic_focus": "kannada_baseline"},
+]
+
+
+def inspect_wav_acoustics(wav_bytes: bytes) -> Dict[str, Any]:
+    """Decode WAV bytes and compute objective PCM/spectral signal sanity metrics."""
+    import numpy as np
+
+    with wave.open(io.BytesIO(wav_bytes), "rb") as wf:
+        sample_rate = wf.getframerate()
+        channels = wf.getnchannels()
+        sample_width = wf.getsampwidth()
+        n_frames = wf.getnframes()
+        raw = wf.readframes(n_frames)
+
+    if sample_width != 2 or n_frames == 0:
+        return {
+            "valid_pcm16_wav": False,
+            "sample_rate": sample_rate,
+            "channels": channels,
+            "sample_width": sample_width,
+            "duration_sec": 0.0,
+            "rms": 0.0,
+            "peak": 0.0,
+            "envelope_rms_std": 0.0,
+            "zcr": 0.0,
+            "spectral_centroid_hz": 0.0,
+        }
+
+    pcm = np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0
+    duration_sec = float(len(pcm) / max(sample_rate * max(channels, 1), 1))
+    rms = float(np.sqrt(np.mean(pcm ** 2)))
+    peak = float(np.max(np.abs(pcm)))
+    zcr = float(np.mean(np.abs(np.diff(np.signbit(pcm))))) if len(pcm) > 1 else 0.0
+    spec = np.abs(np.fft.rfft(pcm))
+    freqs = np.fft.rfftfreq(len(pcm), d=1.0 / max(sample_rate, 1))
+    centroid_hz = float(np.sum(freqs * spec) / max(np.sum(spec), 1e-9)) if len(spec) else 0.0
+
+    hop = max(1, int(0.02 * sample_rate))
+    frame_rms = [float(np.sqrt(np.mean(pcm[i : i + hop] ** 2))) for i in range(0, max(1, len(pcm) - hop), hop)]
+    env_std = float(np.std(frame_rms)) if len(frame_rms) > 1 else 0.0
+
+    return {
+        "valid_pcm16_wav": bool(sample_width == 2 and channels >= 1 and sample_rate >= 8000 and rms > 0.01),
+        "sample_rate": int(sample_rate),
+        "channels": int(channels),
+        "sample_width": int(sample_width),
+        "duration_sec": round(duration_sec, 4),
+        "rms": round(rms, 4),
+        "peak": round(peak, 4),
+        "envelope_rms_std": round(env_std, 4),
+        "zcr": round(zcr, 4),
+        "spectral_centroid_hz": round(centroid_hz, 2),
+    }
+
+
+def sync_tts_human_eval_sheet(
+    tts_rows: List[Dict[str, Any]], sheet_path: Optional[str] = None
+) -> Dict[str, Any]:
+    """Maintain native Tulu speaker listening evaluation CSV, preserving manual ratings without fabrication."""
+    if sheet_path is None:
+        os.makedirs(REGRESSION_DIR, exist_ok=True)
+        sheet_path = os.path.join(REGRESSION_DIR, "tts_human_eval_sheet.csv")
+
+    fieldnames = [
+        "prompt_id",
+        "language",
+        "source_mode",
+        "phonetic_focus",
+        "input_text",
+        "latin_phonetic",
+        "duration_sec",
+        "rms",
+        "spectral_centroid_hz",
+        "mos_naturalness_1_to_5",
+        "intelligibility_1_to_5",
+        "tulu_phoneme_accuracy_1_to_5",
+        "native_speaker_dialect",
+        "reviewer_id",
+        "review_notes",
+        "review_status",
+    ]
+    existing_annotations: Dict[Tuple[str, str], Dict[str, str]] = {}
+    if os.path.isfile(sheet_path):
+        with open(sheet_path, "r", encoding="utf-8") as f:
+            for row in csv.DictReader(f):
+                key = (row.get("prompt_id", ""), row.get("source_mode", ""))
+                existing_annotations[key] = row
+
+    merged: List[Dict[str, Any]] = []
+    mos_vals: List[float] = []
+    intel_vals: List[float] = []
+    phoneme_vals: List[float] = []
+    reviewed_rows = 0
+
+    for item in tts_rows:
+        key = (str(item.get("prompt_id", "")), str(item.get("source_mode", "")))
+        prev = existing_annotations.get(key, {})
+        mos = (prev.get("mos_naturalness_1_to_5") or "").strip()
+        intel = (prev.get("intelligibility_1_to_5") or "").strip()
+        phon = (prev.get("tulu_phoneme_accuracy_1_to_5") or "").strip()
+        dialect = (prev.get("native_speaker_dialect") or "").strip()
+        reviewer = (prev.get("reviewer_id") or "").strip()
+        notes = (prev.get("review_notes") or "").strip()
+        is_reviewed = bool(mos and intel and phon)
+        if is_reviewed:
+            reviewed_rows += 1
+            try:
+                mos_vals.append(float(mos))
+                intel_vals.append(float(intel))
+                phoneme_vals.append(float(phon))
+            except ValueError:
+                pass
+
+        merged.append({
+            "prompt_id": item.get("prompt_id", ""),
+            "language": item.get("language", ""),
+            "source_mode": item.get("source_mode", ""),
+            "phonetic_focus": item.get("phonetic_focus", ""),
+            "input_text": item.get("input_text", ""),
+            "latin_phonetic": item.get("latin_phonetic", ""),
+            "duration_sec": item.get("duration_sec", ""),
+            "rms": item.get("rms", ""),
+            "spectral_centroid_hz": item.get("spectral_centroid_hz", ""),
+            "mos_naturalness_1_to_5": mos,
+            "intelligibility_1_to_5": intel,
+            "tulu_phoneme_accuracy_1_to_5": phon,
+            "native_speaker_dialect": dialect,
+            "reviewer_id": reviewer,
+            "review_notes": notes,
+            "review_status": "REVIEWED" if is_reviewed else "PENDING_NATIVE_SPEAKER_LISTENING_TEST",
+        })
+
+    os.makedirs(os.path.dirname(sheet_path), exist_ok=True)
+    with open(sheet_path, "w", encoding="utf-8", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=fieldnames)
+        writer.writeheader()
+        writer.writerows(merged)
+
+    return {
+        "sheet_path": os.path.relpath(sheet_path, ROOT_DIR) if os.path.abspath(sheet_path).startswith(os.path.abspath(ROOT_DIR)) else sheet_path,
+        "total_items": len(merged),
+        "reviewed_count": reviewed_rows,
+        "pending_count": len(merged) - reviewed_rows,
+        "status": "NATIVE_SPEAKER_EVAL_COMPLETE" if merged and reviewed_rows == len(merged) else "PENDING_NATIVE_SPEAKER_LISTENING_TEST",
+        "mean_mos_naturalness_1_to_5": round(sum(mos_vals) / len(mos_vals), 2) if mos_vals else None,
+        "mean_intelligibility_1_to_5": round(sum(intel_vals) / len(intel_vals), 2) if intel_vals else None,
+        "mean_tulu_phoneme_accuracy_1_to_5": round(sum(phoneme_vals) / len(phoneme_vals), 2) if phoneme_vals else None,
+    }
+
+
+def evaluate_tts_regression(write_artifacts: bool = True, sheet_path: Optional[str] = None) -> Dict[str, Any]:
+    """Run automated acoustic WAV sanity checks across TTS backends and sync native-speaker listening protocol."""
+    from .asr.tulu_tts_engine import TuluTTSEngine
+
+    tts_rows: List[Dict[str, Any]] = []
+    by_mode: Dict[str, List[Dict[str, Any]]] = {}
+
+    for prefer_formant in (False, True):
+        for spec in TTS_EVAL_SAMPLES:
+            res = TuluTTSEngine.synthesize_speech(
+                spec["text"], language=spec["language"], prefer_formant=prefer_formant
+            )
+            wav_bytes = base64.b64decode(res.get("audio_base64") or "")
+            acoustics = inspect_wav_acoustics(wav_bytes) if wav_bytes else {
+                "valid_pcm16_wav": False, "duration_sec": 0.0, "rms": 0.0,
+                "peak": 0.0, "envelope_rms_std": 0.0, "zcr": 0.0, "spectral_centroid_hz": 0.0,
+            }
+            mode = res.get("source_mode", "acoustic_formants" if prefer_formant else "unknown")
+            row = {
+                "prompt_id": spec["prompt_id"],
+                "language": spec["language"],
+                "source_mode": mode,
+                "phonetic_focus": spec["phonetic_focus"],
+                "input_text": spec["text"],
+                "latin_phonetic": res.get("latin_phonetic", ""),
+                **acoustics,
+            }
+            tts_rows.append(row)
+            by_mode.setdefault(mode, []).append(row)
+
+    mode_summaries: Dict[str, Any] = {}
+    for mode, items in by_mode.items():
+        valid_count = sum(1 for x in items if x["valid_pcm16_wav"])
+        centroids = [x["spectral_centroid_hz"] for x in items if x["spectral_centroid_hz"] > 0]
+        mode_summaries[mode] = {
+            "num_prompts": len(items),
+            "valid_wav_count": valid_count,
+            "mean_duration_sec": round(sum(x["duration_sec"] for x in items) / max(len(items), 1), 3),
+            "mean_rms": round(sum(x["rms"] for x in items) / max(len(items), 1), 4),
+            "mean_envelope_std": round(sum(x["envelope_rms_std"] for x in items) / max(len(items), 1), 4),
+            "spectral_centroid_spread_hz": round(max(centroids) - min(centroids), 1) if len(centroids) >= 2 else 0.0,
+        }
+
+    human_listening = sync_tts_human_eval_sheet(tts_rows, sheet_path=sheet_path) if write_artifacts else {
+        "total_items": len(tts_rows),
+        "reviewed_count": 0,
+        "pending_count": len(tts_rows),
+        "status": "PENDING_NATIVE_SPEAKER_LISTENING_TEST",
+    }
+
+    return {
+        "signal_sanity_only": True,
+        "perceptual_quality_claim": (
+            "Automated WAV checks measure format, amplitude, modulation, and spectral spread only; "
+            "native Tulu speaker MOS/intelligibility/phoneme listening review is required before quality claims."
+        ),
+        "backends": mode_summaries,
+        "human_listening_eval": human_listening,
+    }
+
+
 def _render_validation_markdown(report: Dict[str, Any]) -> str:
     """Format an honest, concise Markdown validation summary separating tests from ML evaluation."""
     lines = [
@@ -627,10 +848,56 @@ def _render_validation_markdown(report: Dict[str, Any]) -> str:
                     f"chrF `{c['mean']}` `[{c['ci_95_low']}, {c['ci_95_high']}]`"
                 )
 
+    tts = report.get("tts", {})
+    if tts:
+        lines.extend(["", "## 5. Text-to-Speech (TTS) — Acoustic Signal Sanity & Native-Speaker Protocol"])
+        lines.append(f"- **Scope Note**: {tts.get('perceptual_quality_claim', '')}")
+        for mode, stats in tts.get("backends", {}).items():
+            lines.append(
+                f"- **Backend `{mode}`**: valid WAVs `{stats['valid_wav_count']}/{stats['num_prompts']}`, "
+                f"mean duration `{stats['mean_duration_sec']}s`, mean RMS `{stats['mean_rms']}`, "
+                f"envelope modulation std `{stats['mean_envelope_std']}`, "
+                f"spectral centroid spread `{stats['spectral_centroid_spread_hz']} Hz`"
+            )
+        hl = tts.get("human_listening_eval", {})
+        lines.append(
+            f"- **Native Speaker Listening Sheet**: `{hl.get('sheet_path', '')}` -> "
+            f"`{hl.get('status', 'PENDING_NATIVE_SPEAKER_LISTENING_TEST')}` "
+            f"(`{hl.get('reviewed_count', 0)}` reviewed / `{hl.get('total_items', 0)}` prompts)"
+        )
+
+    cov = report.get("roundtrip_coverage", {})
+    if cov:
+        blk = cov.get("kannada_block", {})
+        corp = cov.get("corpora", {})
+        aat = corp.get("external_aatana_ocr")
+        rsp = corp.get("external_real_speech")
+        l1k = corp.get("internal_1000")
+        lines.extend([
+            "",
+            "## 6. Measured Script Round-Trip Coverage",
+            f"- **Assigned Kannada Block (`U+0C80`–`U+0CFF`)**: `{blk.get('roundtrip_exact', 0)}/{blk.get('assigned_codepoints', 0)}` (`{blk.get('coverage_pct', 0.0):.2f}%`; unmapped archaic/Vedic signs: `{len(blk.get('unmapped_codepoints', []))}`)",
+        ])
+        if l1k:
+            lines.append(
+                f"- **Internal 1,000-Word Lexicon**: KN<->Tig `{l1k['kn_tigalari_exact']}/{l1k['total']}` (`{l1k['kn_tigalari_pct']:.2f}%`), "
+                f"Codec `{l1k['codec_exact']}/{l1k['total']}` (`{l1k['codec_pct']:.2f}%`), Latin `{l1k['latin_exact']}/{l1k['total']}` (`{l1k['latin_pct']:.2f}%`)"
+            )
+        if aat:
+            lines.append(
+                f"- **External AATA OCR Corpus (`n = {aat['total']}`)**: KN<->Tig `{aat['kn_tigalari_exact']}/{aat['total']}` (`{aat['kn_tigalari_pct']:.2f}%`), "
+                f"Codec `{aat['codec_exact']}/{aat['total']}` (`{aat['codec_pct']:.2f}%`), Latin `{aat['latin_exact']}/{aat['total']}` (`{aat['latin_pct']:.2f}%`)"
+            )
+        if rsp:
+            lines.append(
+                f"- **External Speech Manifest (`n = {rsp['total']}`)**: KN<->Tig `{rsp['kn_tigalari_exact']}/{rsp['total']}` (`{rsp['kn_tigalari_pct']:.2f}%`), "
+                f"Codec `{rsp['codec_exact']}/{rsp['total']}` (`{rsp['codec_pct']:.2f}%`), Latin `{rsp['latin_exact']}/{rsp['total']}` (`{rsp['latin_pct']:.2f}%`)"
+            )
+
     hr = report.get("human_review", {})
     lines.extend([
         "",
-        "## 5. Human Linguistic Review Status",
+        "## 7. Human Linguistic Review Status (ASR & NMT)",
         f"- **Worksheet**: `{hr.get('sheet_path', '')}`",
         f"- **Status**: `{hr.get('status', 'PENDING_NATIVE_SPEAKER_REVIEW')}` (`{hr.get('reviewed_count', 0)}` reviewed / `{hr.get('total_items', 0)}` items, `{hr.get('pending_count', 0)}` pending)",
         "- Ratings columns (`adequacy_1_to_5`, `fluency_1_to_5`, `script_accuracy_1_to_5`) remain blank until scored by native Tulu reviewers.",
@@ -642,11 +909,13 @@ def run_model_validation(
     eval_asr: bool = True,
     eval_nmt: bool = True,
     eval_kn_en: bool = True,
+    eval_tts: bool = True,
+    eval_roundtrip_coverage: bool = True,
     force_rebuild_sets: bool = False,
     write_artifacts: bool = True,
     seed: int = 42,
 ) -> Dict[str, Any]:
-    """Run held-out empirical validation across ASR & NMT models with 95% CIs and human review sync."""
+    """Run held-out empirical validation across ASR, NMT, TTS, and script coverage with 95% CIs and human review sync."""
     reg_paths = build_regression_sets(force=force_rebuild_sets, seed=seed)
     review_rows: List[Dict[str, Any]] = []
 
@@ -664,6 +933,15 @@ def run_model_validation(
     if eval_kn_en:
         kn_en_report = _evaluate_kn_en_regression(reg_paths["kn_en_holdout"], seed=seed)
 
+    tts_report: Dict[str, Any] = {}
+    if eval_tts:
+        tts_report = evaluate_tts_regression(write_artifacts=write_artifacts)
+
+    roundtrip_cov: Dict[str, Any] = {}
+    if eval_roundtrip_coverage:
+        from .benchmark import TuluBenchmarkSuite
+        roundtrip_cov = TuluBenchmarkSuite.measure_roundtrip_coverage()
+
     human_review = sync_human_review_sheet(review_rows) if write_artifacts else {
         "total_items": len(review_rows),
         "reviewed_count": 0,
@@ -680,6 +958,8 @@ def run_model_validation(
         "asr": asr_report,
         "nmt": nmt_report,
         "kn_en": kn_en_report,
+        "tts": tts_report,
+        "roundtrip_coverage": roundtrip_cov,
         "human_review": human_review,
     }
 

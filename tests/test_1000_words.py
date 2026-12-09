@@ -1,8 +1,8 @@
 """
 Comprehensive 1,000-Word Unit Test Suite for Tulu-Tigalari & Kannada Transliteration.
 Compares 1,000 real-world input words across 19 categories, validating:
-  1. Kannada -> Tigalari Unicode 16.0 fidelity (1,000 words)
-  2. Tigalari -> Kannada 100% lossless roundtrip (1,000 words)
+  1. Kannada -> Tigalari Unicode 16.0 mapping coverage (1,000 words)
+  2. Tigalari -> Kannada reverse roundtrip on the 1,000-word lexicon
   3. Latin Phonetic -> Kannada accuracy (1,000 words)
   4. End-to-end Latin -> Tigalari conversion (1,000 words)
   5. Script auto-detection (3,000 script checks)
@@ -73,7 +73,7 @@ class Test1000WordsFidelity(unittest.TestCase):
         )
 
     def test_03_tigalari_to_kannada_roundtrip_all_1000(self):
-        """Tests 100% lossless reverse roundtrip from Tigalari back to Kannada for all 1,000 words."""
+        """Tests reverse roundtrip from Tigalari back to Kannada across all 1,000 lexicon words."""
         mismatches = []
         for w in WORDS_DATASET_1000:
             tig = w["expected_tigalari"]

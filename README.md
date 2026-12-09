@@ -16,7 +16,7 @@ An experimental Python library, CLI, and Web Transliterator toolkit for the **Tu
   - Native Dravidian consonants: `ಳ` (`L`), `ಱ` (`rr` / `R`), `ೞ` (`zh`).
   - Ottakshara / geminates / conjunct stacking using Unicode 16.0 `U+113D0` (*TULU-TIGALARI CONJOINER*).
   - Standalone pure consonants using `U+113CE` (*TULU-TIGALARI SIGN VIRAMA*).
-  - Verified character-mapping round-trip fidelity on internal word lists.
+  - Measured character-mapping round-trip coverage on internal word lists (`1,000/1,000` words), external OCR/speech corpora, and assigned Unicode Kannada codepoints (`82/91 = 90.11%` mapped; rare archaic/Vedic signs unmapped).
 
 ### 2. Interactive Web Studio (Port 9000 & PWA Offline Support)
 - **Multi-threaded Web Studio:** Serves by default on `http://localhost:9000/index.html` with dynamic port fallback and multi-threaded request handling.
@@ -224,7 +224,7 @@ To measure transliteration speed, sentence translation latency, and memory consu
 python3 -m kannada_tigalari_converter.benchmark
 ```
 *Results on Apple Silicon (M4):*
-- **Transliteration Throughput:** `> 150,000 words/second` (100% roundtrip accuracy)
+- **Transliteration Throughput:** `> 150,000 words/second` (measured round-trip coverage: `1,000/1,000` on curated lexicon; `82/91 = 90.11%` assigned Unicode Kannada codepoints; `89.26%` discrete-codec / `95.90%` Latin round-trip on `aatana_ocr_merged.csv`)
 - **Sentence Translation Latency:** `~ 4.3 ms`
 - **Morphology Parsing Speed:** `~ 4,000 parses/second`
 - **Peak RAM Footprint:** `< 0.25 MB`
@@ -303,7 +303,7 @@ Passing unit tests establishes **software and mapping correctness only** — it 
   ```bash
   python3 run_tests.py
   ```
-* **Held-Out Empirical Model Validation** (computes WER/CER, BLEU, chrF, 95% bootstrap confidence intervals across frozen held-out splits in `datasets/subsets/regression/`, and tracks human review status in `human_review_sheet.csv`):
+* **Held-Out Empirical Model Validation** (computes WER/CER, BLEU, chrF, 95% bootstrap confidence intervals across frozen held-out splits in `datasets/subsets/regression/`, measured script round-trip coverage, TTS WAV signal sanity, and native Tulu speaker evaluation status in `human_review_sheet.csv` & `tts_human_eval_sheet.csv`):
   ```bash
   python3 -m kannada_tigalari_converter.cli --validate-models
   ```

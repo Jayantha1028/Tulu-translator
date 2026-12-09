@@ -8,7 +8,7 @@ Modes:
 - SCRIPT_MODE_CUSTOM  ("custom"):  Custom Private Use Area (PUA) Scripting (U+E880 to U+E8DF).
 
 Features:
-- 100% isomorphic 1-to-1 lossless mapping between Unicode 16.0 and Custom PUA.
+- Isomorphic 1-to-1 codepoint offset mapping across supported Unicode 16.0 Tigalari (`U+11380`–`U+113FF`) and Custom PUA (`U+E880`–`U+E8DF`) characters.
 - Seamless bi-directional roundtrips across Kannada <-> Unicode 16.0 <-> Custom Script.
 - Auto-detection of script encoding mode in input text.
 """
