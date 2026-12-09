@@ -233,11 +233,11 @@ class TestTuluPhoneticCodec(unittest.TestCase):
         if os.path.isfile(font_path):
             try:
                 from fontTools.ttLib import TTFont
-                cmap = TTFont(font_path).getBestCmap()
-                for required_cp in (0x113CB, 0x113D2, 0x113D3, 0x113FA, 0x113FB, *range(0x113F0, 0x113FA)):
-                    self.assertIn(required_cp, cmap, f"U+{required_cp:04X} missing in patched font cmap")
             except ImportError:
-                pass
+                self.skipTest("fonttools is not installed")
+            cmap = TTFont(font_path).getBestCmap()
+            for required_cp in (0x113CB, 0x113D2, 0x113D3, 0x113FA, 0x113FB, *range(0x113F0, 0x113FA)):
+                self.assertIn(required_cp, cmap, f"U+{required_cp:04X} missing in patched font cmap")
 
 
 if __name__ == "__main__":

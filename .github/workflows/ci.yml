@@ -15,12 +15,6 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest]
         python-version: ["3.10", "3.11", "3.12", "3.13"]
-        include:
-          # Python 3.9 is EOL on Ubuntu 24.04 (ubuntu-latest); run on Ubuntu 22.04 where prebuilt binaries exist
-          - os: ubuntu-22.04
-            python-version: "3.9"
-          - os: macos-latest
-            python-version: "3.9"
 
     steps:
     - name: Checkout Repository
@@ -30,38 +24,52 @@ jobs:
       uses: actions/setup-python@v5
       with:
         python-version: ${{ matrix.python-version }}
+        cache: pip
+        cache-dependency-path: |
+          requirements.txt
+          requirements-ml.txt
+          pyproject.toml
 
-    - name: Install System Dependencies (Tesseract OCR)
+    - name: Install System Dependencies (Linux OCR & Audio)
       if: runner.os == 'Linux'
       run: |
         sudo apt-get update
-        sudo apt-get install -y tesseract-ocr tesseract-ocr-kan
+        sudo apt-get install -y tesseract-ocr tesseract-ocr-kan libsndfile1
 
-    - name: Install System Dependencies (macOS)
+    - name: Install System Dependencies (macOS OCR)
       if: runner.os == 'macOS'
       run: |
         brew install tesseract tesseract-lang
 
-    - name: Install Package & Dependencies
+    - name: Install Core, ML & Build Dependencies
       run: |
         python -m pip install --upgrade pip
-        pip install -r requirements.txt
-        pip install build twine
+        if [ "${{ runner.os }}" = "Linux" ]; then
+          pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.1.0" "torchaudio>=2.1.0"
+        fi
+        pip install -r requirements.txt -r requirements-ml.txt
+        pip install -e ".[dev]"
 
-    - name: Run Complete 140-Unit Test Suite
+    - name: Run Discovered Unit & ML/OCR Regression Suite
       run: |
-        python run_tests.py
+        python run_tests.py --fail-on-skip
 
-    - name: Test CLI Interface
+    - name: Verify ML Runtime & Offline Neural Checkpoints
       run: |
-        python kannada_tigalari_converter/cli.py "solmelu" --to kannada
-        python kannada_tigalari_converter/cli.py "ನಮಸ್ಕಾರ" --to tigalari
-        python kannada_tigalari_converter/cli.py --analyze "ಇಲ್ಲಡ್"
-        python kannada_tigalari_converter/cli.py --lemmatize "ಬರ್ಪೆ"
-        python kannada_tigalari_converter/cli.py --decline "ಇಲ್ಲ"
-        python kannada_tigalari_converter/cli.py --conjugate "ಬಲೆ"
-        python kannada_tigalari_converter/cli.py --lookup "water"
-        python kannada_tigalari_converter/cli.py --status-corpus
+        python -c "import torch, torchaudio, transformers, peft, fontTools; print('ML stack:', torch.__version__, transformers.__version__, peft.__version__)"
+        python -c "from kannada_tigalari_converter.evaluation import run_model_validation; r = run_model_validation(eval_asr=False, write_artifacts=False); assert 'neural_nmt_seq2seq' in r['nmt']['splits']['flores_unseen'] and r['kn_en']['neural_checkpoint_loaded']"
+
+    - name: Test CLI & Console Script Entrypoint
+      run: |
+        python -m kannada_tigalari_converter.cli "solmelu" --to kannada
+        tulu-translit "ನಮಸ್ಕಾರ" --to tigalari
+        python -m kannada_tigalari_converter.cli --analyze "ಇಲ್ಲಡ್"
+        python -m kannada_tigalari_converter.cli --lemmatize "ಬರ್ಪೆ"
+        python -m kannada_tigalari_converter.cli --decline "ಇಲ್ಲ"
+        python -m kannada_tigalari_converter.cli --conjugate "ಬಲೆ"
+        python -m kannada_tigalari_converter.cli --lookup "water"
+        python -m kannada_tigalari_converter.cli --status-corpus
+        python -m kannada_tigalari_converter.cli --benchmark
 
     - name: Verify Package Build (sdist & wheel)
       run: |

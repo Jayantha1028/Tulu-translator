@@ -96,6 +96,15 @@ class TestModelValidationAndRegression(unittest.TestCase):
         self.assertEqual(report["human_review"]["reviewed_count"], 0)
         self.assertEqual(report["human_review"]["status"], "PENDING_NATIVE_SPEAKER_REVIEW")
 
+        try:
+            import torch  # noqa: F401
+        except ImportError:
+            self.skipTest("PyTorch is not installed")
+        self.assertIn("neural_nmt_seq2seq", nmt_splits["flores_unseen"])
+        self.assertIn("neural_nmt_seq2seq", nmt_splits["independent_test"])
+        self.assertTrue(report["kn_en"]["neural_checkpoint_loaded"])
+        self.assertIn("neural_seq2seq_only", report["kn_en"])
+
     def test_human_review_sheet_preserves_manual_annotations(self):
         rows = [
             {

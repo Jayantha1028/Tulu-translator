@@ -136,7 +136,7 @@ An experimental Python library, CLI, and Web Transliterator toolkit for the **Tu
 │   ├── harvest_languageshome_tulu_audio.py # Harvester for LanguagesHome native recordings
 │   ├── train_and_verify_asr.py             # Whisper-LoRA training & verification runner
 │   └── train_phonetic_asr.py               # Discrete Phonetic CTC ASR trainer
-├── tests/                                  # Unit & regression test suite (20 test modules)
+├── tests/                                  # Auto-discovered unit & regression tests (`run_tests.py`)
 ├── Modelfile.tulu                          # Zero-training Ollama Modelfile configuration
 ├── run_app.py                              # Launcher script for Web Studio (Port 9000)
 └── run_tests.py                            # Discovers and runs software unit/regression tests
@@ -299,9 +299,10 @@ This repository includes a curated authentic spoken Tulu audio collection of **2
 Passing unit tests establishes **software and mapping correctness only** — it does **not** establish production ML accuracy. Model readiness requires held-out empirical evaluation plus native-speaker review:
 
 * **Status (`Development Status :: 3 - Alpha`)**: Current ASR (`Whisper-tiny LoRA`: recorded `WER 0.48`, `CER 0.4649`; `Phonetic CTC`: `SER 51.2%`) and neural NMT (`Char-GRU NMT` on unseen FLORES-200) checkpoints are **experimental research baselines**, not production-grade systems.
-* **Software Unit & Regression Tests** (code logic, deterministic round-trips, API contracts, split isolation):
+* **Software Unit & ML/OCR Regression Tests** (code logic, deterministic round-trips, API contracts, split isolation, PyTorch Phonetic CTC/NMT checks, real-scan OCR, and external stroke tests; discovered dynamically):
   ```bash
-  python3 run_tests.py
+  pip install -r requirements.txt -r requirements-ml.txt
+  python3 run_tests.py --fail-on-skip
   ```
 * **Held-Out Empirical Model Validation** (computes WER/CER, BLEU, chrF, 95% bootstrap confidence intervals across frozen held-out splits in `datasets/subsets/regression/`, measured script round-trip coverage, TTS WAV signal sanity, and native Tulu speaker evaluation status in `human_review_sheet.csv` & `tts_human_eval_sheet.csv`):
   ```bash

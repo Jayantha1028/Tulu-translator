@@ -150,12 +150,12 @@ class TestAataAndNMT(unittest.TestCase):
         self.assertEqual(vocab.decode(encoded), "solmelu")
         try:
             import torch
-            model = MicroSeq2SeqModel(len(vocab), len(vocab), hidden_dim=32)
-            pred, conf = model.decode_greedy(torch.tensor([encoded], dtype=torch.long), max_len=10)
-            self.assertIsInstance(pred, list)
-            self.assertGreaterEqual(conf, 0.0)
         except ImportError:
-            pass
+            self.skipTest("PyTorch is not installed")
+        model = MicroSeq2SeqModel(len(vocab), len(vocab), hidden_dim=32)
+        pred, conf = model.decode_greedy(torch.tensor([encoded], dtype=torch.long), max_len=10)
+        self.assertIsInstance(pred, list)
+        self.assertGreaterEqual(conf, 0.0)
 
     def test_nmt_splits_exclude_flores_benchmark_and_deduplicate_sources(self):
         from kannada_tigalari_converter.nlp.tulu_nmt_pipeline import (

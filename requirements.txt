@@ -1,7 +1,8 @@
-# Core Dependencies for Tulu Transliterator & Machine Translation Pipeline
+# Core Runtime, OCR & Font Inspection Dependencies
 Pillow>=10.0.0
 pymupdf>=1.24.0
 pytesseract>=0.3.10
 pypdf>=4.0.0
 requests>=2.31.0
-numpy>=1.21.0
+numpy>=1.24.0
+fonttools>=4.40.0
