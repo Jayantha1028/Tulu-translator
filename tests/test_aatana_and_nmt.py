@@ -157,6 +157,68 @@ class TestAataAndNMT(unittest.TestCase):
         except ImportError:
             pass
 
+    def test_nmt_splits_exclude_flores_benchmark_and_deduplicate_sources(self):
+        from kannada_tigalari_converter.nlp.tulu_nmt_pipeline import (
+            FLORES_TULU_BENCHMARK_SAMPLES,
+            TuluNMTTrainer,
+        )
+
+        splits_a = TuluNMTTrainer.create_splits(max_ssot_samples=1500, seed=42)
+        splits_b = TuluNMTTrainer.create_splits(max_ssot_samples=1500, seed=42)
+
+        # Deterministic split reproducibility under fixed seed
+        self.assertEqual(splits_a["train_records"], splits_b["train_records"])
+        self.assertEqual(splits_a["val_records"], splits_b["val_records"])
+        self.assertEqual(splits_a["test_records"], splits_b["test_records"])
+        self.assertGreater(splits_a["source_duplicates_dropped"], 0)
+        self.assertGreater(len(splits_a["train_records"]), 0)
+        self.assertGreater(len(splits_a["val_records"]), 0)
+        self.assertGreater(len(splits_a["test_records"]), 0)
+
+        # Actively verify FLORES / punctuation-variant rows injected via SSOT are rejected
+        import csv
+        import tempfile
+        with tempfile.NamedTemporaryFile("w", suffix=".csv", encoding="utf-8", delete=False) as tf:
+            temp_csv = tf.name
+            writer = csv.DictWriter(tf, fieldnames=["tulu_kannada", "english_translation", "corpus_source"])
+            writer.writeheader()
+            writer.writerow({"tulu_kannada": "ಮಸ್ತ್ ಸೊಲ್ಮೆಲು!", "english_translation": "Many thanks", "corpus_source": "custom"})
+            writer.writerow({"tulu_kannada": "ಈರ್ ಓಡೆಗ್ ಪೋಪರ್?", "english_translation": "Where are you going?", "corpus_source": "FLORES NMT Benchmark"})
+        try:
+            leaked_check = TuluNMTTrainer.create_splits(max_ssot_samples=100, seed=42, ssot_path=temp_csv)
+            self.assertEqual(leaked_check["excluded_benchmark_matches"], 2)
+        finally:
+            if os.path.exists(temp_csv):
+                os.remove(temp_csv)
+
+        _, bench_rom, bench_en = TuluNMTTrainer._benchmark_exclusion_sets()
+        for split_name in ("train_records", "val_records", "test_records"):
+            for rec in splits_a[split_name]:
+                self.assertNotIn(rec["norm_tcy"], bench_rom)
+                self.assertNotIn(rec["norm_en"], bench_en)
+
+        # Source-level disjointness across train, val, and independent test splits
+        split_tcy = {
+            k: {r["norm_tcy"] for r in splits_a[k]}
+            for k in ("train_records", "val_records", "test_records")
+        }
+        split_en = {
+            k: {r["norm_en"] for r in splits_a[k]}
+            for k in ("train_records", "val_records", "test_records")
+        }
+        self.assertTrue(split_tcy["train_records"].isdisjoint(split_tcy["val_records"]))
+        self.assertTrue(split_tcy["train_records"].isdisjoint(split_tcy["test_records"]))
+        self.assertTrue(split_tcy["val_records"].isdisjoint(split_tcy["test_records"]))
+        self.assertTrue(split_en["train_records"].isdisjoint(split_en["val_records"]))
+        self.assertTrue(split_en["train_records"].isdisjoint(split_en["test_records"]))
+        self.assertTrue(split_en["val_records"].isdisjoint(split_en["test_records"]))
+
+        # Directional pairs match exact 2x expansion of each independent split
+        self.assertEqual(len(splits_a["train_pairs"]), 2 * len(splits_a["train_records"]))
+        self.assertEqual(len(splits_a["val_pairs"]), 2 * len(splits_a["val_records"]))
+        self.assertEqual(len(splits_a["test_pairs"]), 2 * len(splits_a["test_records"]))
+        self.assertEqual(len(FLORES_TULU_BENCHMARK_SAMPLES), 10)
+
 
 if __name__ == "__main__":
     unittest.main()

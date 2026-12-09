@@ -292,50 +292,104 @@ def load_nmt_benchmark_corpus() -> ParallelCorpusBuilder:
 class TuluNMTTrainer:
     """
     Trains an offline bidirectional Neural Machine Translation model (`tcy_Phonetic <-> eng_Latn`)
-    using the shared Attention Seq2Seq architecture (`MicroSeq2SeqModel`) so Tulu translation runs
-    cleanly offline without requiring external LLM servers.
+    using the shared Attention Seq2Seq architecture (`MicroSeq2SeqModel`) with strict
+    benchmark isolation, source-level deduplication, and deterministic train/val/test splits.
     """
 
     DIRECTIONS = ("<tcy2en>", "<en2tcy>")
+    DEFAULT_SEED = 42
+
+    @staticmethod
+    def _norm_text(text: str) -> str:
+        return " ".join(re.sub(r"[^\w\s]", "", (text or "").lower()).split())
 
     @classmethod
-    def collect_training_pairs(cls, max_ssot_samples: int = 1800) -> List[Tuple[str, str]]:
-        """Collect clean Tulu Romanized <-> English directional training pairs."""
+    def _benchmark_exclusion_sets(cls) -> Tuple[Set[str], Set[str], Set[str]]:
+        """Build normalized Tulu (Kannada/Roman) and English sets for all FLORES benchmark samples."""
+        from ..lexicon.romanization_scheme import to_canonical_roman
+
+        bench_tcy_kn: Set[str] = set()
+        bench_tcy_rom: Set[str] = set()
+        bench_en: Set[str] = set()
+        for item in FLORES_TULU_BENCHMARK_SAMPLES:
+            tcy_kn = item.get("tcy_Knda", "")
+            eng = item.get("eng_Latn", "")
+            if tcy_kn:
+                bench_tcy_kn.add(cls._norm_text(tcy_kn))
+                bench_tcy_rom.add(cls._norm_text(to_canonical_roman(tcy_kn)))
+            if eng:
+                bench_en.add(cls._norm_text(eng))
+        return bench_tcy_kn, bench_tcy_rom, bench_en
+
+    @classmethod
+    def collect_base_records(
+        cls,
+        max_ssot_samples: int = 1500,
+        ssot_path: Optional[str] = None,
+    ) -> Tuple[List[Dict[str, str]], Dict[str, int]]:
+        """
+        Collect source-deduplicated `(tcy_rom, eng)` base pairs with FLORES benchmark
+        samples strictly excluded from both Tulu and English sides.
+        """
         from ..core.paths import resolve_dataset_path
         from ..lexicon.words_dataset_250 import WORDS_DATASET_250
         from ..lexicon.words_dataset_1000 import WORDS_DATASET_1000
         from ..lexicon.romanization_scheme import to_canonical_roman
         import csv
 
-        raw_pairs: List[Tuple[str, str]] = []
-        seen = set()
+        bench_kn, bench_rom, bench_en = cls._benchmark_exclusion_sets()
+        records: List[Dict[str, str]] = []
+        seen_tcy_sources: Set[str] = set()
+        seen_en_sources: Set[str] = set()
+        stats = {
+            "excluded_benchmark_matches": 0,
+            "source_duplicates_dropped": 0,
+        }
 
-        def add_bi(tulu_kn_or_rom: str, eng: str) -> None:
-            tcy_rom = to_canonical_roman(tulu_kn_or_rom).strip() if any(0x0C80 <= ord(c) <= 0x0CFF for c in tulu_kn_or_rom) else tulu_kn_or_rom.strip()
-            clean_en = re.sub(r"\s*\([^)]*\)", "", eng).strip()
+        def try_add(raw_tcy: str, raw_eng: str, source_tag: str = "") -> bool:
+            if "flores" in source_tag.lower():
+                stats["excluded_benchmark_matches"] += 1
+                return False
+
+            has_kn = any(0x0C80 <= ord(c) <= 0x0CFF for c in raw_tcy)
+            tcy_rom = to_canonical_roman(raw_tcy).strip() if has_kn else raw_tcy.strip()
+            clean_en = re.sub(r"\s*\([^)]*\)", "", raw_eng).strip()
             if not tcy_rom or not clean_en or len(tcy_rom) > 90 or len(clean_en) > 90:
-                return
-            key = (tcy_rom.lower(), clean_en.lower())
-            if key in seen:
-                return
-            seen.add(key)
-            raw_pairs.append((f"<tcy2en>{tcy_rom.lower()}", clean_en))
-            raw_pairs.append((f"<en2tcy>{clean_en.lower()}", tcy_rom))
+                return False
 
-        for item in FLORES_TULU_BENCHMARK_SAMPLES:
-            for _ in range(4):
-                tcy_rom = to_canonical_roman(item["tcy_Knda"]).strip()
-                raw_pairs.append((f"<tcy2en>{tcy_rom.lower()}", item["eng_Latn"]))
-                raw_pairs.append((f"<en2tcy>{item['eng_Latn'].lower()}", tcy_rom))
-            seen.add((to_canonical_roman(item["tcy_Knda"]).strip().lower(), item["eng_Latn"].lower()))
+            norm_kn = cls._norm_text(raw_tcy) if has_kn else ""
+            norm_tcy = cls._norm_text(tcy_rom)
+            norm_en = cls._norm_text(clean_en)
+            if not norm_tcy or not norm_en:
+                return False
+
+            if norm_kn in bench_kn or norm_tcy in bench_rom or norm_en in bench_en:
+                stats["excluded_benchmark_matches"] += 1
+                return False
+
+            # Strict source-level deduplication so neither Tulu nor English source
+            # text repeats across train/val/test partitions.
+            if norm_tcy in seen_tcy_sources or norm_en in seen_en_sources:
+                stats["source_duplicates_dropped"] += 1
+                return False
+
+            seen_tcy_sources.add(norm_tcy)
+            seen_en_sources.add(norm_en)
+            records.append({
+                "tcy_rom": tcy_rom,
+                "eng": clean_en,
+                "norm_tcy": norm_tcy,
+                "norm_en": norm_en,
+            })
+            return True
 
         for item in WORDS_DATASET_1000 + WORDS_DATASET_250:
-            add_bi(item.get("kannada", ""), item.get("english_meaning", ""))
+            try_add(item.get("kannada", ""), item.get("english_meaning", ""), "lexicon")
 
-        ssot_path = resolve_dataset_path("tulu_master_single_source_of_truth.csv")
-        if os.path.isfile(ssot_path):
+        resolved_ssot = ssot_path or resolve_dataset_path("tulu_master_single_source_of_truth.csv")
+        if os.path.isfile(resolved_ssot):
             added_ssot = 0
-            with open(ssot_path, "r", encoding="utf-8") as f:
+            with open(resolved_ssot, "r", encoding="utf-8") as f:
                 for row in csv.DictReader(f):
                     if added_ssot >= max_ssot_samples:
                         break
@@ -345,47 +399,178 @@ class TuluNMTTrainer:
                     kn = (row.get("tulu_kannada") or "").strip()
                     en = (row.get("english_translation") or "").strip()
                     if kn and en and len(kn.split()) >= 2:
-                        before = len(seen)
-                        add_bi(kn, en)
-                        if len(seen) > before:
+                        if try_add(kn, en, src_tag):
                             added_ssot += 1
 
-        return raw_pairs
+        records.sort(key=lambda r: (r["norm_tcy"], r["norm_en"]))
+        return records, stats
+
+    @staticmethod
+    def _expand_bidirectional(records: List[Dict[str, str]]) -> List[Tuple[str, str]]:
+        pairs: List[Tuple[str, str]] = []
+        for rec in records:
+            pairs.append((f"<tcy2en>{rec['tcy_rom'].lower()}", rec["eng"]))
+            pairs.append((f"<en2tcy>{rec['eng'].lower()}", rec["tcy_rom"]))
+        return pairs
+
+    @classmethod
+    def create_splits(
+        cls,
+        max_ssot_samples: int = 1500,
+        val_ratio: float = 0.1,
+        test_ratio: float = 0.1,
+        seed: int = DEFAULT_SEED,
+        ssot_path: Optional[str] = None,
+    ) -> Dict[str, object]:
+        """
+        Deterministically partition source-deduplicated, benchmark-free records into
+        independent train, val, and held-out test splits using a fixed random seed.
+        Both translation directions of a pair always remain in the same split.
+        """
+        import random
+
+        records, prep_stats = cls.collect_base_records(
+            max_ssot_samples=max_ssot_samples,
+            ssot_path=ssot_path,
+        )
+        rng = random.Random(seed)
+        shuffled = list(records)
+        rng.shuffle(shuffled)
+
+        total = len(shuffled)
+        n_val = max(1, int(total * val_ratio)) if total >= 10 else 0
+        n_test = max(1, int(total * test_ratio)) if total >= 10 else 0
+        n_train = max(1, total - n_val - n_test)
+
+        train_records = shuffled[:n_train]
+        val_records = shuffled[n_train : n_train + n_val]
+        test_records = shuffled[n_train + n_val :]
+
+        return {
+            "seed": seed,
+            "total_unique_sources": total,
+            "train_records": train_records,
+            "val_records": val_records,
+            "test_records": test_records,
+            "train_pairs": cls._expand_bidirectional(train_records),
+            "val_pairs": cls._expand_bidirectional(val_records),
+            "test_pairs": cls._expand_bidirectional(test_records),
+            **prep_stats,
+        }
+
+    @classmethod
+    def collect_training_pairs(cls, max_ssot_samples: int = 1800) -> List[Tuple[str, str]]:
+        """Collect clean Tulu Romanized <-> English directional pairs excluding benchmark items."""
+        records, _ = cls.collect_base_records(max_ssot_samples=max_ssot_samples)
+        return cls._expand_bidirectional(records)
+
+    @classmethod
+    def _evaluate_split_loss(
+        cls,
+        model: object,
+        pairs: List[Tuple[str, str]],
+        vocab: object,
+        loss_fn: object,
+        device: str,
+        batch_size: int = 64,
+    ) -> float:
+        import torch
+        from .kn_en_translator import CharVocab, _pad_sequences
+
+        if not pairs:
+            return 0.0
+        model.eval()
+        total_loss = 0.0
+        batches = 0
+        with torch.no_grad():
+            for i in range(0, len(pairs), batch_size):
+                chunk = pairs[i : i + batch_size]
+                src_b = _pad_sequences([vocab.encode(s[8:], prefix_token=s[:8]) for s, _ in chunk]).to(device)
+                tgt_raw = [vocab.encode(t) for _, t in chunk]
+                tgt_in = _pad_sequences([[CharVocab.SOS_ID] + t[:-1] for t in tgt_raw]).to(device)
+                tgt_out = _pad_sequences(tgt_raw).to(device)
+                logits = model(src_b, tgt_in)
+                loss = loss_fn(logits.reshape(-1, len(vocab)), tgt_out.reshape(-1))
+                total_loss += float(loss.item())
+                batches += 1
+        return total_loss / max(1, batches)
+
+    @classmethod
+    def _evaluate_translation_records(
+        cls,
+        model: object,
+        eval_items: List[Tuple[str, str]],
+        prefix_token: str,
+        vocab: object,
+        device: str,
+    ) -> Dict[str, float]:
+        import torch
+        from .kn_en_translator import CharVocab
+
+        if not eval_items:
+            return {"bleu": 0.0, "chrf": 0.0, "count": 0}
+        bleu_scores: List[float] = []
+        chrf_scores: List[float] = []
+        model.eval()
+        for src_text, ref_text in eval_items:
+            src_ids = torch.tensor(
+                [vocab.encode(src_text.lower(), prefix_token=prefix_token)],
+                dtype=torch.long,
+                device=device,
+            )
+            pred_ids, _ = model.decode_greedy(src_ids, sos_id=CharVocab.SOS_ID, eos_id=CharVocab.EOS_ID)
+            hyp = vocab.decode(pred_ids)
+            bleu_scores.append(NMTMetrics.sentence_bleu(hyp, ref_text))
+            chrf_scores.append(NMTMetrics.sentence_chrf(hyp, ref_text))
+        return {
+            "bleu": round(sum(bleu_scores) / len(bleu_scores), 2),
+            "chrf": round(sum(chrf_scores) / len(chrf_scores), 2),
+            "count": len(eval_items),
+        }
 
     @classmethod
     def train(
         cls,
         output_dir: Optional[str] = None,
         epochs: int = 28,
-        batch_size: int = 32,
+        batch_size: int = 48,
         lr: float = 3e-3,
         hidden_dim: int = 128,
         max_ssot_samples: int = 1500,
+        seed: int = DEFAULT_SEED,
+        device: Optional[str] = None,
     ) -> Dict[str, object]:
         import random
         import time
         import torch
         import torch.nn as nn
         from ..core.paths import MODELS_DIR, ROOT_DIR
+        from ..lexicon.romanization_scheme import to_canonical_roman
         from .kn_en_translator import CharVocab, MicroSeq2SeqModel, _pad_sequences
 
-        pairs = cls.collect_training_pairs(max_ssot_samples=max_ssot_samples)
-        vocab = CharVocab(extra_tokens=list(cls.DIRECTIONS))
-        random.seed(42)
-        random.shuffle(pairs)
-        split = max(1, int(len(pairs) * 0.92))
-        train_pairs, val_pairs = pairs[:split], pairs[split:]
+        rng = random.Random(seed)
+        torch.manual_seed(seed)
+        if torch.cuda.is_available():
+            torch.cuda.manual_seed_all(seed)
 
-        device = "mps" if torch.backends.mps.is_available() else ("cuda" if torch.cuda.is_available() else "cpu")
+        splits = cls.create_splits(
+            max_ssot_samples=max_ssot_samples,
+            val_ratio=0.1,
+            test_ratio=0.1,
+            seed=seed,
+        )
+        train_pairs: List[Tuple[str, str]] = list(splits["train_pairs"])
+        val_pairs: List[Tuple[str, str]] = list(splits["val_pairs"])
+        test_pairs: List[Tuple[str, str]] = list(splits["test_pairs"])
+        test_records: List[Dict[str, str]] = list(splits["test_records"])
+
+        vocab = CharVocab(extra_tokens=list(cls.DIRECTIONS))
+        if device is None:
+            device = "cuda" if torch.cuda.is_available() else "cpu"
         model = MicroSeq2SeqModel(len(vocab), len(vocab), hidden_dim=hidden_dim).to(device)
         optimizer = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=1e-4)
         scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=epochs, eta_min=1e-4)
         loss_fn = nn.CrossEntropyLoss(ignore_index=CharVocab.PAD_ID)
-
-        def enc_with_dir(text_with_tag: str) -> List[int]:
-            tag = text_with_tag[:8]
-            body = text_with_tag[8:]
-            return vocab.encode(body, prefix_token=tag)
 
         t0 = time.time()
         best_val_loss = float("inf")
@@ -394,12 +579,12 @@ class TuluNMTTrainer:
 
         for _ep in range(1, epochs + 1):
             model.train()
-            random.shuffle(train_pairs)
+            rng.shuffle(train_pairs)
             ep_loss = 0.0
             batches = 0
             for i in range(0, len(train_pairs), batch_size):
                 chunk = train_pairs[i : i + batch_size]
-                src_b = _pad_sequences([enc_with_dir(s) for s, _ in chunk]).to(device)
+                src_b = _pad_sequences([vocab.encode(s[8:], prefix_token=s[:8]) for s, _ in chunk]).to(device)
                 tgt_raw = [vocab.encode(t) for _, t in chunk]
                 tgt_in = _pad_sequences([[CharVocab.SOS_ID] + t[:-1] for t in tgt_raw]).to(device)
                 tgt_out = _pad_sequences(tgt_raw).to(device)
@@ -415,32 +600,47 @@ class TuluNMTTrainer:
             scheduler.step()
             last_train_loss = ep_loss / max(1, batches)
 
-            model.eval()
-            with torch.no_grad():
-                v_src = _pad_sequences([enc_with_dir(s) for s, _ in val_pairs]).to(device)
-                v_raw = [vocab.encode(t) for _, t in val_pairs]
-                v_in = _pad_sequences([[CharVocab.SOS_ID] + t[:-1] for t in v_raw]).to(device)
-                v_out = _pad_sequences(v_raw).to(device)
-                v_loss = float(loss_fn(model(v_src, v_in).reshape(-1, len(vocab)), v_out.reshape(-1)).item())
-
-            if v_loss < best_val_loss:
-                best_val_loss = v_loss
+            val_loss = cls._evaluate_split_loss(model, val_pairs, vocab, loss_fn, device, batch_size=batch_size)
+            if val_loss < best_val_loss:
+                best_val_loss = val_loss
                 best_state = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
 
         if best_state is not None:
             model.load_state_dict(best_state)
         model.eval()
 
-        # Evaluate BLEU & chrF on FLORES benchmark samples
-        from ..lexicon.romanization_scheme import to_canonical_roman
-        bleu_scores, chrf_scores = [], []
-        for item in FLORES_TULU_BENCHMARK_SAMPLES:
-            tcy_rom = to_canonical_roman(item["tcy_Knda"]).strip()
-            src_ids = torch.tensor([vocab.encode(tcy_rom.lower(), prefix_token="<tcy2en>")], dtype=torch.long, device=device)
-            pred_ids, _ = model.decode_greedy(src_ids, sos_id=CharVocab.SOS_ID, eos_id=CharVocab.EOS_ID)
-            hyp = vocab.decode(pred_ids)
-            bleu_scores.append(NMTMetrics.sentence_bleu(hyp, item["eng_Latn"]))
-            chrf_scores.append(NMTMetrics.sentence_chrf(hyp, item["eng_Latn"]))
+        # 1. Independent held-out split evaluation (never seen during training or selection)
+        test_loss = cls._evaluate_split_loss(model, test_pairs, vocab, loss_fn, device, batch_size=batch_size)
+        test_tcy2en = cls._evaluate_translation_records(
+            model,
+            [(r["tcy_rom"], r["eng"]) for r in test_records],
+            "<tcy2en>",
+            vocab,
+            device,
+        )
+        test_en2tcy = cls._evaluate_translation_records(
+            model,
+            [(r["eng"], r["tcy_rom"]) for r in test_records],
+            "<en2tcy>",
+            vocab,
+            device,
+        )
+
+        # 2. Final unseen FLORES benchmark evaluation (strictly excluded from train/val/test splits)
+        flores_tcy2en = cls._evaluate_translation_records(
+            model,
+            [(to_canonical_roman(item["tcy_Knda"]).strip(), item["eng_Latn"]) for item in FLORES_TULU_BENCHMARK_SAMPLES],
+            "<tcy2en>",
+            vocab,
+            device,
+        )
+        flores_en2tcy = cls._evaluate_translation_records(
+            model,
+            [(item["eng_Latn"], to_canonical_roman(item["tcy_Knda"]).strip()) for item in FLORES_TULU_BENCHMARK_SAMPLES],
+            "<en2tcy>",
+            vocab,
+            device,
+        )
 
         out_dir = output_dir or os.path.join(MODELS_DIR, "tulu_nmt")
         os.makedirs(out_dir, exist_ok=True)
@@ -455,11 +655,37 @@ class TuluNMTTrainer:
 
         summary = {
             "epochs": epochs,
-            "num_pairs": len(pairs),
+            "seed": seed,
+            "source_deduplicated": True,
+            "benchmark_leakage_excluded": True,
+            "unique_sources_total": splits["total_unique_sources"],
+            "excluded_benchmark_matches": splits["excluded_benchmark_matches"],
+            "source_duplicates_dropped": splits["source_duplicates_dropped"],
+            "split_sizes": {
+                "train_sources": len(splits["train_records"]),
+                "val_sources": len(splits["val_records"]),
+                "test_sources": len(test_records),
+                "train_pairs": len(train_pairs),
+                "val_pairs": len(val_pairs),
+                "test_pairs": len(test_pairs),
+            },
             "final_train_loss": round(last_train_loss, 4),
             "best_val_loss": round(best_val_loss, 4),
-            "flores_bleu": round(sum(bleu_scores) / max(1, len(bleu_scores)), 2),
-            "flores_chrf": round(sum(chrf_scores) / max(1, len(chrf_scores)), 2),
+            "independent_test": {
+                "loss": round(test_loss, 4),
+                "tcy2en_bleu": test_tcy2en["bleu"],
+                "tcy2en_chrf": test_tcy2en["chrf"],
+                "en2tcy_bleu": test_en2tcy["bleu"],
+                "en2tcy_chrf": test_en2tcy["chrf"],
+                "num_samples": test_tcy2en["count"],
+            },
+            "flores_benchmark_unseen": {
+                "tcy2en_bleu": flores_tcy2en["bleu"],
+                "tcy2en_chrf": flores_tcy2en["chrf"],
+                "en2tcy_bleu": flores_en2tcy["bleu"],
+                "en2tcy_chrf": flores_en2tcy["chrf"],
+                "num_samples": flores_tcy2en["count"],
+            },
             "device": device,
             "duration_sec": round(time.time() - t0, 2),
             "checkpoint": os.path.relpath(ckpt_path, ROOT_DIR),

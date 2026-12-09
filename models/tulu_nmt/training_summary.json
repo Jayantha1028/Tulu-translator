@@ -1,11 +1,37 @@
 {
   "epochs": 28,
-  "num_pairs": 5072,
-  "final_train_loss": 0.1106,
-  "best_val_loss": 1.1864,
-  "flores_bleu": 18.84,
-  "flores_chrf": 39.86,
-  "device": "mps",
-  "duration_sec": 10690.53,
+  "seed": 42,
+  "source_deduplicated": true,
+  "benchmark_leakage_excluded": true,
+  "unique_sources_total": 2326,
+  "excluded_benchmark_matches": 0,
+  "source_duplicates_dropped": 425,
+  "split_sizes": {
+    "train_sources": 1862,
+    "val_sources": 232,
+    "test_sources": 232,
+    "train_pairs": 3724,
+    "val_pairs": 464,
+    "test_pairs": 464
+  },
+  "final_train_loss": 0.174,
+  "best_val_loss": 1.2552,
+  "independent_test": {
+    "loss": 1.2598,
+    "tcy2en_bleu": 0.25,
+    "tcy2en_chrf": 6.23,
+    "en2tcy_bleu": 0.02,
+    "en2tcy_chrf": 12.77,
+    "num_samples": 232
+  },
+  "flores_benchmark_unseen": {
+    "tcy2en_bleu": 0.0,
+    "tcy2en_chrf": 3.78,
+    "en2tcy_bleu": 0.0,
+    "en2tcy_chrf": 6.57,
+    "num_samples": 10
+  },
+  "device": "cpu",
+  "duration_sec": 127.65,
   "checkpoint": "models/tulu_nmt/tulu_nmt.pt"
 }
