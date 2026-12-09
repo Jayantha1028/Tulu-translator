@@ -27,6 +27,13 @@ except ImportError:
 
 from ..core import detect_script, kannada_to_latin, kannada_to_tigalari, tigalari_to_kannada
 from ..core.kannada_tigalari import TIGALARI_TO_KANNADA
+from ..core.observability import (
+    CAPABILITY_DEPENDENCY_MISSING,
+    CAPABILITY_ERROR,
+    CAPABILITY_OCR_FALLBACK_USED,
+    CAPABILITY_READY,
+    record_service_event,
+)
 from ..core.paths import WEB_DIR
 from ..nlp.sentence_translator import FullSentenceTranslator
 
@@ -123,8 +130,8 @@ def load_image(image_input: Union[str, bytes, Image.Image]) -> Image.Image:
         if len(image_input) > 200 and not image_input.endswith((".png", ".jpg", ".jpeg", ".bmp", ".webp", ".tiff")):
             try:
                 return Image.open(io.BytesIO(base64.b64decode(image_input)))
-            except Exception:
-                pass
+            except (ValueError, OSError) as err:
+                record_service_event("tulu-ocr", "base64_image_decode_fallback", "Input string not valid base64 image; trying file path", level="WARNING", exc=err)
         return Image.open(image_input)
 
     if isinstance(image_input, bytes):
@@ -261,35 +268,176 @@ def extract_tigalari_from_image(image_input: Union[str, bytes, Image.Image], min
     return "\n".join(output_lines)
 
 
+def extract_text_with_metadata(
+    image_input: Union[str, bytes, Image.Image],
+    lang: str = "kan+eng",
+    preprocess: bool = True,
+) -> Dict[str, Any]:
+    """Extract text while tracking active OCR engine, capability_state, and warnings."""
+    img = load_image(image_input)
+    warnings: List[str] = []
+
+    if lang.lower() in ("tigalari", "tcy_tglr", "tigalari+kan"):
+        tig_text = extract_tigalari_from_image(img)
+        if tig_text:
+            return {
+                "raw_text": tig_text,
+                "ocr_engine": "tigalari_ttf_template",
+                "capability_state": CAPABILITY_READY,
+                "status_reason": "Extracted glyphs via bundled Mallige Tigalari TTF template matcher",
+                "warnings": warnings,
+            }
+        warnings.append("Tigalari TTF matcher extracted no glyphs; falling back to Tesseract OCR")
+
+    proc_img = preprocess_document_image(img) if preprocess else img
+
+    if not _HAS_PYTESSERACT:
+        msg = "pytesseract dependency is missing; cannot run Tesseract OCR"
+        warnings.append(msg)
+        record_service_event(
+            "tulu-ocr",
+            "ocr_dependency_missing",
+            msg,
+            level="ERROR",
+            capability_state=CAPABILITY_DEPENDENCY_MISSING,
+        )
+        tig_fallback = extract_tigalari_from_image(img)
+        if tig_fallback:
+            fb_msg = f"{msg}; used Tigalari glyph fallback"
+            warnings.append(fb_msg)
+            record_service_event(
+                "tulu-ocr",
+                "ocr_fallback_used",
+                fb_msg,
+                level="WARNING",
+                capability_state=CAPABILITY_OCR_FALLBACK_USED,
+            )
+            return {
+                "raw_text": tig_fallback,
+                "ocr_engine": "tigalari_ttf_template_fallback",
+                "capability_state": CAPABILITY_OCR_FALLBACK_USED,
+                "status_reason": fb_msg,
+                "warnings": warnings,
+            }
+        return {
+            "raw_text": "",
+            "ocr_engine": "none",
+            "capability_state": CAPABILITY_DEPENDENCY_MISSING,
+            "status_reason": msg,
+            "warnings": warnings,
+        }
+
+    target_lang = lang if lang != "tigalari" else "kan+eng"
+    primary_err: Optional[Exception] = None
+    try:
+        text = pytesseract.image_to_string(proc_img, lang=target_lang).strip()
+        if text:
+            state = CAPABILITY_OCR_FALLBACK_USED if warnings else CAPABILITY_READY
+            return {
+                "raw_text": text,
+                "ocr_engine": f"tesseract:{target_lang}",
+                "capability_state": state,
+                "status_reason": warnings[0] if warnings else f"Extracted text via Tesseract ({target_lang})",
+                "warnings": warnings,
+            }
+    except Exception as err:
+        primary_err = err
+        msg = f"Primary Tesseract OCR ({target_lang}) failed: {err}"
+        warnings.append(msg)
+        record_service_event(
+            "tulu-ocr",
+            "tesseract_primary_failed",
+            msg,
+            level="WARNING",
+            capability_state=CAPABILITY_OCR_FALLBACK_USED,
+            exc=err,
+        )
+
+    # Fallback 1: English Tesseract if requested lang/kan traineddata failed
+    if target_lang != "eng":
+        try:
+            text = pytesseract.image_to_string(proc_img, lang="eng").strip()
+            if text:
+                fb_msg = f"Fell back to Tesseract lang='eng' after '{target_lang}' yielded no text"
+                warnings.append(fb_msg)
+                record_service_event(
+                    "tulu-ocr",
+                    "ocr_fallback_used",
+                    fb_msg,
+                    level="WARNING",
+                    capability_state=CAPABILITY_OCR_FALLBACK_USED,
+                )
+                return {
+                    "raw_text": text,
+                    "ocr_engine": "tesseract:eng_fallback",
+                    "capability_state": CAPABILITY_OCR_FALLBACK_USED,
+                    "status_reason": fb_msg,
+                    "warnings": warnings,
+                }
+        except Exception as eng_err:
+            err_msg = f"Fallback Tesseract OCR (eng) failed: {eng_err}"
+            warnings.append(err_msg)
+            is_missing_bin = "tesseract" in str(eng_err).lower() and "not installed" in str(eng_err).lower()
+            primary_err = eng_err
+            record_service_event(
+                "tulu-ocr",
+                "tesseract_fallback_failed",
+                err_msg,
+                level="ERROR",
+                capability_state=CAPABILITY_DEPENDENCY_MISSING if is_missing_bin else CAPABILITY_ERROR,
+                exc=eng_err,
+            )
+
+    # Fallback 2: Tigalari TTF template matcher
+    tig_fallback = extract_tigalari_from_image(img)
+    if tig_fallback:
+        fb_msg = "Tesseract unavailable/empty; extracted glyphs via Tigalari TTF template fallback"
+        warnings.append(fb_msg)
+        record_service_event(
+            "tulu-ocr",
+            "ocr_fallback_used",
+            fb_msg,
+            level="WARNING",
+            capability_state=CAPABILITY_OCR_FALLBACK_USED,
+        )
+        return {
+            "raw_text": tig_fallback,
+            "ocr_engine": "tigalari_ttf_template_fallback",
+            "capability_state": CAPABILITY_OCR_FALLBACK_USED,
+            "status_reason": fb_msg,
+            "warnings": warnings,
+        }
+
+    if primary_err is not None:
+        err_text = str(primary_err).lower()
+        is_missing = ("tesseract" in err_text and ("not installed" in err_text or "path" in err_text)) or isinstance(
+            primary_err, FileNotFoundError
+        )
+        final_state = CAPABILITY_DEPENDENCY_MISSING if is_missing else CAPABILITY_ERROR
+        return {
+            "raw_text": "",
+            "ocr_engine": "none",
+            "capability_state": final_state,
+            "status_reason": "; ".join(warnings) or str(primary_err),
+            "warnings": warnings,
+        }
+
+    return {
+        "raw_text": "",
+        "ocr_engine": f"tesseract:{target_lang}",
+        "capability_state": CAPABILITY_READY,
+        "status_reason": "No text detected in image",
+        "warnings": warnings,
+    }
+
+
 def extract_text_from_image(
     image_input: Union[str, bytes, Image.Image],
     lang: str = "kan+eng",
     preprocess: bool = True
 ) -> str:
     """Extract raw text via Tigalari glyph OCR (when lang='tigalari') or Tesseract OCR (`kan+eng`)."""
-    img = load_image(image_input)
-    if lang.lower() in ("tigalari", "tcy_tglr", "tigalari+kan"):
-        tig_text = extract_tigalari_from_image(img)
-        if tig_text:
-            return tig_text
-
-    if preprocess:
-        img = preprocess_document_image(img)
-
-    if _HAS_PYTESSERACT:
-        try:
-            text = pytesseract.image_to_string(img, lang=lang if lang != "tigalari" else "kan+eng")
-            if text.strip():
-                return text.strip()
-        except Exception:
-            try:
-                text = pytesseract.image_to_string(img, lang="eng")
-                if text.strip():
-                    return text.strip()
-            except Exception:
-                pass
-
-    return ""
+    return extract_text_with_metadata(image_input, lang=lang, preprocess=preprocess)["raw_text"]
 
 
 def extract_entities_from_text(text: str) -> Dict[str, List[str]]:
@@ -321,9 +469,8 @@ def ocr_and_translate_document(
     w, h = img.size
     img_format = img.format or "UNKNOWN"
 
-    raw_text = extract_text_from_image(img, lang=lang, preprocess=True)
-    if not raw_text and lang != "tigalari":
-        raw_text = extract_tigalari_from_image(img)
+    ocr_meta = extract_text_with_metadata(img, lang=lang, preprocess=True)
+    raw_text = ocr_meta["raw_text"]
 
     entities = extract_entities_from_text(raw_text)
     script = detect_script(raw_text) if raw_text else "latin"
@@ -359,6 +506,10 @@ def ocr_and_translate_document(
         "dimensions": {"width": w, "height": h, "format": img_format},
         "raw_text": raw_text,
         "script": script,
+        "ocr_engine": ocr_meta["ocr_engine"],
+        "capability_state": ocr_meta["capability_state"],
+        "ocr_status_reason": ocr_meta["status_reason"],
+        "warnings": ocr_meta["warnings"],
         "transliterations": {
             "tigalari": tigalari_full,
             "latin": latin_full,

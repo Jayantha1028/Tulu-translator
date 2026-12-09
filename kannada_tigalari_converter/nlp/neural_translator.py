@@ -38,6 +38,8 @@ class NeuralTranslationResult:
     tokens: List[Dict[str, Any]] = field(default_factory=list)
     tulu_romanized: str = ""
     kannada_romanized: str = ""
+    capability_state: str = "ready"
+    status_reason: str = ""
 
     def __post_init__(self):
         if not self.tulu_romanized:
@@ -61,6 +63,8 @@ class NeuralTranslationResult:
             "confidence": round(self.confidence, 2),
             "grammar_notes": self.grammar_notes,
             "tokens": self.tokens,
+            "capability_state": self.capability_state,
+            "status_reason": self.status_reason,
         }
 
 
@@ -83,7 +87,14 @@ class NeuralTuluTranslator:
         return self._nmt_inference
 
     def check_slm_availability(self) -> Dict[str, Any]:
-        """Check if local SLM engine (e.g. Ollama or local LLM server) is active."""
+        """Check if local SLM engine (e.g. Ollama) and offline NMT checkpoint are available."""
+        from ..core.observability import (
+            CAPABILITY_MODEL_UNAVAILABLE,
+            CAPABILITY_READY,
+            record_service_event,
+        )
+        nmt = self._get_local_nmt()
+        nmt_ok = nmt.is_available()
         try:
             req = urllib.request.Request(
                 self.DEFAULT_OLLAMA_URL.replace("/api/generate", "/api/tags"),
@@ -92,21 +103,37 @@ class NeuralTuluTranslator:
             with urllib.request.urlopen(req, timeout=1.0) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
                 models = [m.get("name", "") for m in data.get("models", [])]
+                target_ok = any(self.slm_model in m for m in models)
                 return {
                     "available": True,
                     "server": "ollama",
+                    "capability_state": CAPABILITY_READY if target_ok else CAPABILITY_MODEL_UNAVAILABLE,
                     "installed_models": models,
                     "target_model": self.slm_model,
-                    "target_installed": any(self.slm_model in m for m in models)
+                    "target_installed": target_ok,
+                    "local_nmt_available": nmt_ok,
+                    "local_nmt_state": nmt.capability_state,
                 }
-        except Exception:
+        except Exception as err:
+            record_service_event(
+                "tulu-slm",
+                "slm_probe_unavailable",
+                f"Ollama SLM server unreachable: {err}",
+                level="WARNING",
+                capability_state=CAPABILITY_READY if nmt_ok else CAPABILITY_MODEL_UNAVAILABLE,
+                exc=err,
+            )
             return {
                 "available": False,
                 "server": "offline",
+                "capability_state": CAPABILITY_READY if nmt_ok else nmt.capability_state,
+                "error": str(err),
                 "installed_models": [],
                 "target_model": self.slm_model,
                 "target_installed": False,
-                "note": "Using high-speed local deterministic grammar engine (<1ms)."
+                "local_nmt_available": nmt_ok,
+                "local_nmt_state": nmt.capability_state,
+                "note": "SLM server offline; offline NMT or deterministic grammar engine active.",
             }
 
     def translate(
@@ -190,12 +217,29 @@ class NeuralTuluTranslator:
                 )
 
         # Tier 3: Deterministic grammar FSM fallback
+        from ..core.observability import CAPABILITY_FALLBACK_USED, record_service_event
         dur = (time.time() - t0) * 1000
         notes = list(res.grammar_notes)
         if engine == "neural_slm":
-            notes.append("Local SLM server offline; executed via high-speed deterministic grammar engine.")
+            reason = f"Local SLM server offline and NMT state={nmt.capability_state}: {nmt.status_reason}"
+            notes.append(reason)
+            record_service_event(
+                "tulu-slm",
+                "neural_slm_unavailable",
+                reason,
+                level="WARNING",
+                capability_state=nmt.capability_state,
+            )
+        elif engine == "hybrid":
+            record_service_event(
+                "tulu-slm",
+                "hybrid_rule_fallback",
+                "Hybrid translator resolved via deterministic grammar FSM",
+                level="INFO",
+                capability_state=CAPABILITY_FALLBACK_USED,
+            )
 
-        return NeuralTranslationResult(
+        out_res = NeuralTranslationResult(
             source_text=res.source_text,
             source_lang=res.source_lang,
             translated_text=res.translated_text,
@@ -208,7 +252,10 @@ class NeuralTuluTranslator:
             confidence=res.confidence,
             grammar_notes=notes,
             tokens=res.tokens,
+            capability_state=nmt.capability_state if engine == "neural_slm" else CAPABILITY_FALLBACK_USED,
+            status_reason=nmt.status_reason if engine == "neural_slm" else "Deterministic rule FSM used",
         )
+        return out_res
 
     def _query_local_slm(self, text: str, source_lang: Optional[str]) -> Optional[Dict[str, str]]:
         """Query local Ollama / SLM server with structured JSON formatting."""
@@ -244,8 +291,16 @@ class NeuralTuluTranslator:
                         "translated_text": parsed["translated_text"],
                         "tulu_kannada": parsed["tulu_kannada"]
                     }
-        except Exception:
-            pass
+        except Exception as err:
+            from ..core.observability import CAPABILITY_MODEL_UNAVAILABLE, record_service_event
+            record_service_event(
+                "tulu-slm",
+                "ollama_query_failed",
+                f"Local Ollama query failed for model '{self.slm_model}': {err}",
+                level="WARNING",
+                capability_state=CAPABILITY_MODEL_UNAVAILABLE,
+                exc=err,
+            )
         return None
 
     @classmethod

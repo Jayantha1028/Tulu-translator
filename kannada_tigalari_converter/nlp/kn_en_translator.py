@@ -347,6 +347,8 @@ class KannadaEnglishTranslator:
         self.phrase_dict: Dict[str, str] = dict(self.PHRASE_CACHE)
         self._seq2seq_model = None
         self._seq2seq_vocab = None
+        self.capability_state: str = "fallback_used"
+        self.status_reason: str = "Using phrase-cache / morphology lookup until neural Seq2Seq model loads"
         self._load_corpus()
 
     def _load_corpus(self):
@@ -360,12 +362,29 @@ class KannadaEnglishTranslator:
                         if clean_key and en:
                             self.phrase_dict[clean_key] = en
             except Exception as e:
-                print(f"[KN-EN Translator] Corpus load notice: {e}")
+                from ..core.observability import CAPABILITY_ERROR, record_service_event
+                self.status_reason = f"Failed reading parallel corpus CSV: {e}"
+                record_service_event("kn-en-nmt", "corpus_load_failed", self.status_reason, level="ERROR", capability_state=CAPABILITY_ERROR, exc=e)
 
     def _ensure_neural_model(self) -> bool:
+        from ..core.observability import (
+            CAPABILITY_DEPENDENCY_MISSING,
+            CAPABILITY_MODEL_UNAVAILABLE,
+            CAPABILITY_READY,
+            record_service_event,
+        )
         if self._seq2seq_model is not None:
+            self.capability_state = CAPABILITY_READY
             return True
-        if torch is None or not os.path.isfile(self.model_path):
+        if torch is None:
+            self.capability_state = CAPABILITY_DEPENDENCY_MISSING
+            self.status_reason = "PyTorch dependency missing for KN-EN Seq2Seq model"
+            record_service_event("kn-en-nmt", "dependency_missing", self.status_reason, level="WARNING", capability_state=CAPABILITY_DEPENDENCY_MISSING)
+            return False
+        if not os.path.isfile(self.model_path):
+            self.capability_state = CAPABILITY_MODEL_UNAVAILABLE
+            self.status_reason = f"KN-EN Seq2Seq checkpoint not found at {self.model_path}"
+            record_service_event("kn-en-nmt", "model_unavailable", self.status_reason, level="WARNING", capability_state=CAPABILITY_MODEL_UNAVAILABLE)
             return False
         try:
             ckpt = torch.load(self.model_path, map_location="cpu", weights_only=True)
@@ -379,9 +398,23 @@ class KannadaEnglishTranslator:
             model.eval()
             self._seq2seq_vocab = vocab
             self._seq2seq_model = model
+            self.capability_state = CAPABILITY_READY
+            self.status_reason = f"Loaded KN-EN Seq2Seq checkpoint from {self.model_path}"
             return True
-        except Exception:
+        except Exception as e:
+            self.capability_state = CAPABILITY_MODEL_UNAVAILABLE
+            self.status_reason = f"Failed loading KN-EN Seq2Seq checkpoint: {e}"
+            record_service_event("kn-en-nmt", "checkpoint_load_failed", self.status_reason, level="ERROR", capability_state=CAPABILITY_MODEL_UNAVAILABLE, exc=e)
             return False
+
+    def get_capability_status(self) -> Dict[str, Any]:
+        loaded = self._ensure_neural_model()
+        return {
+            "ready": loaded,
+            "capability_state": self.capability_state,
+            "reason": self.status_reason,
+            "model_path": self.model_path,
+        }
 
     def translate_neural(self, text: str) -> Tuple[str, float]:
         """Run trained MicroSeq2SeqModel directly on normalized Romanized Kannada input."""

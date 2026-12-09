@@ -33,6 +33,7 @@ from kannada_tigalari_converter.core import (
     WEB_DIR,
     resolve_dataset_path,
 )
+from kannada_tigalari_converter.core.paths import MODELS_DIR
 
 
 def run_interactive(from_script="auto", to_script="tigalari", debug=False):
@@ -117,6 +118,7 @@ def create_web_handler(web_dir: Optional[str] = None):
 
             if req_path == "/api/asr/transcribe":
                 event_name = "asr_transcribe"
+                log_state = "ready"
                 try:
                     content_length = int(self.headers.get("Content-Length", 0))
                     body = self.rfile.read(content_length)
@@ -149,11 +151,36 @@ def create_web_handler(web_dir: Optional[str] = None):
 
                     if not audio_bytes:
                         status_code = 400
-                        self._send_json({"error": "No audio data received"}, status=status_code)
+                        log_state = "error"
+                        self._send_json({"success": False, "capability_state": "error", "error": "No audio data received"}, status=status_code)
                         return
 
                     recognizer = get_recognizer(backend)
+                    if not recognizer.is_ready():
+                        status_code = 503
+                        log_state = recognizer.capability_state
+                        self._send_json({
+                            "success": False,
+                            "backend": backend,
+                            "capability_state": recognizer.capability_state,
+                            "status_reason": recognizer.status_reason,
+                            "error": f"ASR model unavailable ({recognizer.capability_state}): {recognizer.status_reason}",
+                        }, status=status_code)
+                        return
+
                     res = recognizer.transcribe(audio_bytes)
+                    if res.capability_state in ("error", "model_unavailable", "dependency_missing") and not res.kannada:
+                        status_code = 503
+                        log_state = res.capability_state
+                        self._send_json({
+                            "success": False,
+                            "backend": backend,
+                            "error": res.status_reason or "ASR inference failed",
+                            **res.to_dict(),
+                        }, status=status_code)
+                        return
+
+                    log_state = res.capability_state
                     self._send_json({
                         "success": True,
                         "backend": backend,
@@ -161,12 +188,14 @@ def create_web_handler(web_dir: Optional[str] = None):
                     })
                 except Exception as e:
                     status_code = 500
-                    self._send_json({"success": False, "error": str(e)}, status=status_code)
+                    log_state = "error"
+                    self._send_json({"success": False, "capability_state": "error", "error": str(e)}, status=status_code)
                 finally:
                     dur_ms = (time.time() - t0) * 1000
-                    from kannada_tigalari_converter.core.observability import GLOBAL_LOGGER, GLOBAL_TELEMETRY
+                    from kannada_tigalari_converter.core.observability import GLOBAL_TELEMETRY, record_service_event
                     GLOBAL_TELEMETRY.record(dur_ms, status_code=status_code)
-                    GLOBAL_LOGGER.log("tulu-asr", "INFO", event_name, f"Processed in {dur_ms:.1f}ms", duration_ms=dur_ms)
+                    lvl = "ERROR" if status_code >= 500 else ("WARNING" if status_code >= 400 or log_state != "ready" else "INFO")
+                    record_service_event("tulu-asr", event_name, f"HTTP {status_code} ({log_state})", level=lvl, capability_state=log_state, duration_ms=dur_ms)
                 return
 
             elif self.path == "/api/translate/sentence":
@@ -182,16 +211,18 @@ def create_web_handler(web_dir: Optional[str] = None):
                     res = FullSentenceTranslator.translate(text, source_lang=src)
                     self._send_json({
                         "success": True,
+                        "capability_state": "ready",
                         **res.to_dict()
                     })
                 except Exception as e:
                     status_code = 500
-                    self._send_json({"success": False, "error": str(e)}, status=status_code)
+                    self._send_json({"success": False, "capability_state": "error", "error": str(e)}, status=status_code)
                 finally:
                     dur_ms = (time.time() - t0) * 1000
-                    from kannada_tigalari_converter.core.observability import GLOBAL_LOGGER, GLOBAL_TELEMETRY
+                    from kannada_tigalari_converter.core.observability import GLOBAL_TELEMETRY, record_service_event
                     GLOBAL_TELEMETRY.record(dur_ms, status_code=status_code)
-                    GLOBAL_LOGGER.log("tulu-nmt", "INFO", event_name, f"Processed in {dur_ms:.1f}ms", duration_ms=dur_ms)
+                    lvl = "ERROR" if status_code >= 500 else ("WARNING" if status_code >= 400 else "INFO")
+                    record_service_event("tulu-nmt", event_name, f"HTTP {status_code}", level=lvl, duration_ms=dur_ms)
                 return
 
             elif self.path == "/api/translate/tulu-kn":
@@ -205,10 +236,13 @@ def create_web_handler(web_dir: Optional[str] = None):
                     res = FullSentenceTranslator.translate_tulu_to_kannada(text)
                     self._send_json({
                         "success": True,
+                        "capability_state": "ready",
                         **res.to_dict()
                     })
                 except Exception as e:
-                    self._send_json({"success": False, "error": str(e)}, status=500)
+                    from kannada_tigalari_converter.core.observability import record_service_event
+                    record_service_event("tulu-nmt", "translate_tulu_kn_error", str(e), level="ERROR", capability_state="error", exc=e)
+                    self._send_json({"success": False, "capability_state": "error", "error": str(e)}, status=500)
                 return
 
             elif self.path == "/api/translate/kn-en":
@@ -217,21 +251,35 @@ def create_web_handler(web_dir: Optional[str] = None):
                     body = self.rfile.read(content_length)
                     payload = json.loads(body.decode("utf-8")) if body else {}
                     text = payload.get("text", "")
+                    neural_only = bool(payload.get("neural_only", False))
 
                     from kannada_tigalari_converter.nlp.kn_en_translator import KannadaEnglishTranslator
                     trans = KannadaEnglishTranslator()
+                    cap = trans.get_capability_status()
+                    if neural_only and not cap["ready"]:
+                        self._send_json({
+                            "success": False,
+                            "error": cap["reason"],
+                            "capability_state": cap["capability_state"],
+                        }, status=503)
+                        return
                     out = trans.translate(text)
                     self._send_json({
                         "success": True,
                         "source_text": text,
                         "translated_text": out,
+                        "capability_state": "ready" if cap["ready"] else "fallback_used",
+                        "status_reason": cap["reason"],
                     })
                 except Exception as e:
-                    self._send_json({"success": False, "error": str(e)}, status=500)
+                    from kannada_tigalari_converter.core.observability import record_service_event
+                    record_service_event("kn-en-nmt", "translate_kn_en_error", str(e), level="ERROR", capability_state="error", exc=e)
+                    self._send_json({"success": False, "capability_state": "error", "error": str(e)}, status=500)
                 return
 
             elif self.path == "/api/ocr/extract-and-translate":
                 event_name = "ocr_extract_and_translate"
+                log_state = "ready"
                 try:
                     content_length = int(self.headers.get("Content-Length", 0))
                     body = self.rfile.read(content_length)
@@ -259,23 +307,35 @@ def create_web_handler(web_dir: Optional[str] = None):
 
                     if not image_data:
                         status_code = 400
-                        self._send_json({"error": "No image data received"}, status=status_code)
+                        log_state = "error"
+                        self._send_json({"success": False, "capability_state": "error", "error": "No image data received"}, status=status_code)
                         return
 
                     from kannada_tigalari_converter.vision.tulu_ocr_service import ocr_and_translate_document
                     result = ocr_and_translate_document(image_data, lang=lang)
+                    log_state = result.get("capability_state", "ready")
+                    if log_state in ("dependency_missing", "error") and not result.get("raw_text"):
+                        status_code = 503
+                        self._send_json({
+                            "success": False,
+                            "error": result.get("ocr_status_reason") or "OCR service unavailable",
+                            **result,
+                        }, status=status_code)
+                        return
                     self._send_json({
                         "success": True,
                         **result
                     })
                 except Exception as e:
                     status_code = 500
-                    self._send_json({"success": False, "error": str(e)}, status=status_code)
+                    log_state = "error"
+                    self._send_json({"success": False, "capability_state": "error", "error": str(e)}, status=status_code)
                 finally:
                     dur_ms = (time.time() - t0) * 1000
-                    from kannada_tigalari_converter.core.observability import GLOBAL_LOGGER, GLOBAL_TELEMETRY
+                    from kannada_tigalari_converter.core.observability import GLOBAL_TELEMETRY, record_service_event
                     GLOBAL_TELEMETRY.record(dur_ms, status_code=status_code)
-                    GLOBAL_LOGGER.log("tulu-ocr", "INFO", event_name, f"Processed in {dur_ms:.1f}ms", duration_ms=dur_ms)
+                    lvl = "ERROR" if status_code >= 500 else ("WARNING" if status_code >= 400 or log_state != "ready" else "INFO")
+                    record_service_event("tulu-ocr", event_name, f"HTTP {status_code} ({log_state})", level=lvl, capability_state=log_state, duration_ms=dur_ms)
                 return
 
             elif self.path in ("/recognize/strokes", "/api/recognize/strokes"):
@@ -298,13 +358,15 @@ def create_web_handler(web_dir: Optional[str] = None):
                     self._send_json({"success": False, "error": str(e)}, status=status_code)
                 finally:
                     dur_ms = (time.time() - t0) * 1000
-                    from kannada_tigalari_converter.core.observability import GLOBAL_LOGGER, GLOBAL_TELEMETRY
+                    from kannada_tigalari_converter.core.observability import GLOBAL_TELEMETRY, record_service_event
                     GLOBAL_TELEMETRY.record(dur_ms, status_code=status_code)
-                    GLOBAL_LOGGER.log("tulu-strokes", "INFO", event_name, f"Processed in {dur_ms:.1f}ms", duration_ms=dur_ms)
+                    lvl = "ERROR" if status_code >= 500 else ("WARNING" if status_code >= 400 else "INFO")
+                    record_service_event("tulu-strokes", event_name, f"HTTP {status_code}", level=lvl, duration_ms=dur_ms)
                 return
 
             elif self.path == "/api/tts/synthesize":
                 event_name = "tts_synthesize"
+                log_state = "ready"
                 try:
                     content_length = int(self.headers.get("Content-Length", 0))
                     body = self.rfile.read(content_length)
@@ -315,19 +377,27 @@ def create_web_handler(web_dir: Optional[str] = None):
 
                     from kannada_tigalari_converter.asr.tulu_tts_engine import TuluTTSEngine
                     result = TuluTTSEngine.synthesize_speech(text, script=script, speed_rate=speed)
+                    log_state = result.get("capability_state", "ready")
+                    if not result.get("success"):
+                        status_code = 400 if "Empty text" in result.get("error", "") else 503
+                        self._send_json(result, status=status_code)
+                        return
                     self._send_json(result)
                 except Exception as e:
                     status_code = 500
-                    self._send_json({"success": False, "error": str(e)}, status=status_code)
+                    log_state = "error"
+                    self._send_json({"success": False, "capability_state": "error", "error": str(e)}, status=status_code)
                 finally:
                     dur_ms = (time.time() - t0) * 1000
-                    from kannada_tigalari_converter.core.observability import GLOBAL_LOGGER, GLOBAL_TELEMETRY
+                    from kannada_tigalari_converter.core.observability import GLOBAL_TELEMETRY, record_service_event
                     GLOBAL_TELEMETRY.record(dur_ms, status_code=status_code)
-                    GLOBAL_LOGGER.log("tulu-tts", "INFO", event_name, f"Processed in {dur_ms:.1f}ms", duration_ms=dur_ms)
+                    lvl = "ERROR" if status_code >= 500 else ("WARNING" if status_code >= 400 else "INFO")
+                    record_service_event("tulu-tts", event_name, f"HTTP {status_code} ({log_state})", level=lvl, capability_state=log_state, duration_ms=dur_ms)
                 return
 
             elif self.path == "/api/translate/neural":
                 event_name = "translate_neural_slm"
+                log_state = "ready"
                 try:
                     content_length = int(self.headers.get("Content-Length", 0))
                     body = self.rfile.read(content_length)
@@ -339,18 +409,29 @@ def create_web_handler(web_dir: Optional[str] = None):
                     from kannada_tigalari_converter.nlp.neural_translator import NeuralTuluTranslator
                     translator = NeuralTuluTranslator(preferred_engine=engine)
                     res = translator.translate(text, source_lang=src)
+                    log_state = res.capability_state
+                    if engine == "neural_slm" and res.engine_used == "hybrid_fallback":
+                        status_code = 503
+                        self._send_json({
+                            "success": False,
+                            "error": res.status_reason or "Neural translation model unavailable",
+                            **res.to_dict(),
+                        }, status=status_code)
+                        return
                     self._send_json({
                         "success": True,
                         **res.to_dict()
                     })
                 except Exception as e:
                     status_code = 500
-                    self._send_json({"success": False, "error": str(e)}, status=status_code)
+                    log_state = "error"
+                    self._send_json({"success": False, "capability_state": "error", "error": str(e)}, status=status_code)
                 finally:
                     dur_ms = (time.time() - t0) * 1000
-                    from kannada_tigalari_converter.core.observability import GLOBAL_LOGGER, GLOBAL_TELEMETRY
+                    from kannada_tigalari_converter.core.observability import GLOBAL_TELEMETRY, record_service_event
                     GLOBAL_TELEMETRY.record(dur_ms, status_code=status_code)
-                    GLOBAL_LOGGER.log("tulu-slm", "INFO", event_name, f"Processed in {dur_ms:.1f}ms", duration_ms=dur_ms)
+                    lvl = "ERROR" if status_code >= 500 else ("WARNING" if status_code >= 400 or log_state != "ready" else "INFO")
+                    record_service_event("tulu-slm", event_name, f"HTTP {status_code} ({log_state})", level=lvl, capability_state=log_state, duration_ms=dur_ms)
                 return
 
             elif req_path == "/api/dataset/export-lora":
@@ -439,10 +520,23 @@ def create_web_handler(web_dir: Optional[str] = None):
 
             if self.path in ("/health", "/api/health"):
                 from kannada_tigalari_converter.core.observability import GLOBAL_TELEMETRY
+                import shutil
+                try:
+                    import torch as _torch_chk
+                    has_torch = _torch_chk is not None
+                except ImportError:
+                    has_torch = False
                 self._send_json({
                     "status": "healthy",
                     "service": "tulu-unified-suite",
-                    "telemetry": GLOBAL_TELEMETRY.summary()
+                    "telemetry": GLOBAL_TELEMETRY.summary(),
+                    "capabilities_status": {
+                        "pytorch": "ready" if has_torch else "dependency_missing",
+                        "tesseract_binary": "ready" if shutil.which("tesseract") else "dependency_missing",
+                        "phonetic_ctc_checkpoint": "ready" if os.path.isfile(os.path.join(MODELS_DIR, "tulu_phonetic_ctc", "tulu_phonetic_asr.pt")) else "model_unavailable",
+                        "tulu_nmt_checkpoint": "ready" if os.path.isfile(os.path.join(MODELS_DIR, "tulu_nmt", "tulu_nmt.pt")) else "model_unavailable",
+                        "kn_en_checkpoint": "ready" if os.path.isfile(os.path.join(MODELS_DIR, "kn_en_seq2seq", "kn_en_seq2seq.pt")) else "model_unavailable",
+                    },
                 })
                 return
 
@@ -490,9 +584,15 @@ def create_web_handler(web_dir: Optional[str] = None):
 
                     from kannada_tigalari_converter.asr.tulu_tts_engine import TuluTTSEngine
                     result = TuluTTSEngine.synthesize_speech(text, script=script, speed_rate=speed)
+                    if not result.get("success"):
+                        st = 400 if "Empty text" in result.get("error", "") else 503
+                        self._send_json(result, status=st)
+                        return
                     self._send_json(result)
                 except Exception as e:
-                    self._send_json({"success": False, "error": str(e)}, status=500)
+                    from kannada_tigalari_converter.core.observability import record_service_event
+                    record_service_event("tulu-tts", "tts_get_error", str(e), level="ERROR", capability_state="error", exc=e)
+                    self._send_json({"success": False, "capability_state": "error", "error": str(e)}, status=500)
                 return
 
             if self.path == "/api/translate/neural/status":
@@ -501,7 +601,9 @@ def create_web_handler(web_dir: Optional[str] = None):
                     status = NeuralTuluTranslator().check_slm_availability()
                     self._send_json({"success": True, **status})
                 except Exception as e:
-                    self._send_json({"success": False, "error": str(e)}, status=500)
+                    from kannada_tigalari_converter.core.observability import record_service_event
+                    record_service_event("tulu-slm", "slm_status_error", str(e), level="ERROR", capability_state="error", exc=e)
+                    self._send_json({"success": False, "capability_state": "error", "error": str(e)}, status=500)
                 return
 
             if self.path.startswith("/api/translate/neural"):
@@ -515,12 +617,21 @@ def create_web_handler(web_dir: Optional[str] = None):
 
                     from kannada_tigalari_converter.nlp.neural_translator import NeuralTuluTranslator
                     res = NeuralTuluTranslator(preferred_engine=engine).translate(text, source_lang=src)
+                    if engine == "neural_slm" and res.engine_used == "hybrid_fallback":
+                        self._send_json({
+                            "success": False,
+                            "error": res.status_reason or "Neural translation model unavailable",
+                            **res.to_dict(),
+                        }, status=503)
+                        return
                     self._send_json({
                         "success": True,
                         **res.to_dict()
                     })
                 except Exception as e:
-                    self._send_json({"success": False, "error": str(e)}, status=500)
+                    from kannada_tigalari_converter.core.observability import record_service_event
+                    record_service_event("tulu-slm", "neural_get_error", str(e), level="ERROR", capability_state="error", exc=e)
+                    self._send_json({"success": False, "capability_state": "error", "error": str(e)}, status=500)
                 return
 
             if self.path == "/api/dataset/export-lora":
@@ -568,6 +679,17 @@ def create_web_handler(web_dir: Optional[str] = None):
                     SyntheticTuluAudioGenerator.synthesize_to_wav(word, sample_path)
 
                     recognizer = get_recognizer(backend)
+                    if not recognizer.is_ready():
+                        self._send_json({
+                            "success": False,
+                            "backend": backend,
+                            "sample_word": word,
+                            "capability_state": recognizer.capability_state,
+                            "status_reason": recognizer.status_reason,
+                            "error": f"ASR model unavailable ({recognizer.capability_state}): {recognizer.status_reason}",
+                        }, status=503)
+                        return
+
                     res = recognizer.transcribe(sample_path)
                     self._send_json({
                         "success": True,
@@ -576,7 +698,9 @@ def create_web_handler(web_dir: Optional[str] = None):
                         **res.to_dict()
                     })
                 except Exception as e:
-                    self._send_json({"success": False, "error": str(e)}, status=500)
+                    from kannada_tigalari_converter.core.observability import record_service_event
+                    record_service_event("tulu-asr", "asr_test_sample_error", str(e), level="ERROR", capability_state="error", exc=e)
+                    self._send_json({"success": False, "capability_state": "error", "error": str(e)}, status=500)
                 return
 
             if self.path.startswith("/api/codec/stats"):
@@ -620,17 +744,30 @@ def create_web_handler(web_dir: Optional[str] = None):
                     parsed = urllib.parse.urlparse(self.path)
                     params = urllib.parse.parse_qs(parsed.query)
                     text = params.get("text", [""])[0]
+                    neural_only = params.get("neural_only", ["false"])[0].lower() in ("1", "true", "yes")
 
                     from kannada_tigalari_converter.nlp.kn_en_translator import KannadaEnglishTranslator
                     trans = KannadaEnglishTranslator()
+                    cap = trans.get_capability_status()
+                    if neural_only and not cap["ready"]:
+                        self._send_json({
+                            "success": False,
+                            "error": cap["reason"],
+                            "capability_state": cap["capability_state"],
+                        }, status=503)
+                        return
                     out = trans.translate(text)
                     self._send_json({
                         "success": True,
                         "source_text": text,
                         "translated_text": out,
+                        "capability_state": "ready" if cap["ready"] else "fallback_used",
+                        "status_reason": cap["reason"],
                     })
                 except Exception as e:
-                    self._send_json({"success": False, "error": str(e)}, status=500)
+                    from kannada_tigalari_converter.core.observability import record_service_event
+                    record_service_event("kn-en-nmt", "kn_en_get_error", str(e), level="ERROR", capability_state="error", exc=e)
+                    self._send_json({"success": False, "capability_state": "error", "error": str(e)}, status=500)
                 return
 
             super().do_GET()

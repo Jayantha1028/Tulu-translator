@@ -11,7 +11,7 @@ import re
 import math
 import unicodedata
 from collections import Counter
-from typing import List, Dict, Tuple, Optional, Set
+from typing import Any, List, Dict, Tuple, Optional, Set
 
 # Ensure package paths
 CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -704,15 +704,33 @@ class TuluNMTInference:
         self._model = None
         self._vocab = None
         self._torch = None
+        self.capability_state: str = "model_unavailable"
+        self.status_reason: str = "Tulu NMT model not loaded yet"
 
     def is_available(self) -> bool:
+        from ..core.observability import (
+            CAPABILITY_DEPENDENCY_MISSING,
+            CAPABILITY_MODEL_UNAVAILABLE,
+            CAPABILITY_READY,
+            record_service_event,
+        )
         if self._model is not None:
+            self.capability_state = CAPABILITY_READY
             return True
         if not os.path.isfile(self.model_path):
+            self.capability_state = CAPABILITY_MODEL_UNAVAILABLE
+            self.status_reason = f"NMT checkpoint not found at {self.model_path}"
+            record_service_event("tulu-nmt", "model_unavailable", self.status_reason, level="WARNING", capability_state=CAPABILITY_MODEL_UNAVAILABLE)
             return False
         try:
             import torch
             from .kn_en_translator import CharVocab, MicroSeq2SeqModel
+        except ImportError as err:
+            self.capability_state = CAPABILITY_DEPENDENCY_MISSING
+            self.status_reason = f"PyTorch/NMT dependency missing: {err}"
+            record_service_event("tulu-nmt", "dependency_missing", self.status_reason, level="ERROR", capability_state=CAPABILITY_DEPENDENCY_MISSING, exc=err)
+            return False
+        try:
             ckpt = torch.load(self.model_path, map_location="cpu", weights_only=True)
             vocab = CharVocab(extra_tokens=ckpt.get("extra_tokens", ["<tcy2en>", "<en2tcy>"]))
             model = MicroSeq2SeqModel(
@@ -725,9 +743,23 @@ class TuluNMTInference:
             self._vocab = vocab
             self._model = model
             self._torch = torch
+            self.capability_state = CAPABILITY_READY
+            self.status_reason = f"Loaded Tulu NMT checkpoint from {self.model_path}"
             return True
-        except Exception:
+        except Exception as err:
+            self.capability_state = CAPABILITY_MODEL_UNAVAILABLE
+            self.status_reason = f"Failed loading Tulu NMT checkpoint: {err}"
+            record_service_event("tulu-nmt", "checkpoint_load_failed", self.status_reason, level="ERROR", capability_state=CAPABILITY_MODEL_UNAVAILABLE, exc=err)
             return False
+
+    def get_capability_status(self) -> Dict[str, Any]:
+        ok = self.is_available()
+        return {
+            "ready": ok,
+            "capability_state": self.capability_state,
+            "reason": self.status_reason,
+            "model_path": self.model_path,
+        }
 
     def translate(self, text: str, source_lang: str = "tulu") -> Dict[str, object]:
         if not self.is_available() or not text.strip():

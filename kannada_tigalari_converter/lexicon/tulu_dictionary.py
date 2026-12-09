@@ -86,7 +86,14 @@ def lookup_tulu(query: str, category: Optional[str] = None, enable_morphology: b
                         enriched["morph_details"] = analysis.to_dict()
                         if enriched not in matches:
                             matches.insert(0, enriched)
-        except Exception:
-            pass
+        except Exception as err:
+            from kannada_tigalari_converter.core.observability import record_service_event
+            record_service_event(
+                "tulu-lexicon",
+                "morphology_lookup_fallback_failed",
+                f"Morphology lemmatization fallback failed for '{raw_q}'",
+                level="WARNING",
+                exc=err,
+            )
 
     return matches

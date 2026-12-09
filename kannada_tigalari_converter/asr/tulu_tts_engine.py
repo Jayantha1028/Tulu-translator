@@ -19,6 +19,12 @@ from typing import Any, Dict, List, Optional, Tuple
 import numpy as np
 
 from ..core import detect_script, tigalari_to_kannada
+from ..core.observability import (
+    CAPABILITY_ERROR,
+    CAPABILITY_FALLBACK_USED,
+    CAPABILITY_READY,
+    record_service_event,
+)
 from ..core.tulu_phonetic_codec import TuluPhoneticCodec, TuluSymbol
 from ..lexicon.romanization_scheme import to_canonical_roman
 
@@ -113,8 +119,16 @@ class TuluTTSEngine:
         """Synthesize spoken audio into WAV format for Tulu, Kannada, or English."""
         text = text.strip()
         if not text:
+            record_service_event(
+                "tulu-tts",
+                "empty_tts_input",
+                "Empty text rejected for TTS synthesis",
+                level="WARNING",
+                capability_state=CAPABILITY_ERROR,
+            )
             return {
                 "success": False,
+                "capability_state": CAPABILITY_ERROR,
                 "error": "Empty text provided for synthesis",
                 "audio_base64": "",
             }
@@ -143,20 +157,37 @@ class TuluTTSEngine:
             lang_profile = language.lower() if language.lower() in cls.LANGUAGE_PROFILES else "tulu"
 
         audio_bytes = None
-        source_mode = "articulatory_formants"
+        source_mode = "acoustic_formants"
+        capability_state = CAPABILITY_READY
+        status_reason = ""
         if not prefer_formant:
             audio_bytes = cls._try_macos_say(kannada_text, latin_text, lang_profile, speed_rate)
             if audio_bytes:
                 source_mode = "system_tts"
+                status_reason = "Synthesized via macOS native system speech"
 
         if not audio_bytes:
             synth_input = kannada_text or latin_text or text
             audio_bytes = cls._synthesize_formant_wav(synth_input, lang_profile=lang_profile, speed_rate=speed_rate)
             source_mode = "acoustic_formants"
+            if not prefer_formant:
+                capability_state = CAPABILITY_FALLBACK_USED
+                status_reason = "System TTS unavailable or failed; used articulatory formant fallback"
+                record_service_event(
+                    "tulu-tts",
+                    "tts_formant_fallback",
+                    status_reason,
+                    level="INFO",
+                    capability_state=CAPABILITY_FALLBACK_USED,
+                )
+            else:
+                status_reason = "Synthesized via requested articulatory formant engine"
 
         b64 = base64.b64encode(audio_bytes).decode("ascii")
         return {
             "success": True,
+            "capability_state": capability_state,
+            "status_reason": status_reason,
             "text": text,
             "script": detected,
             "language_profile": lang_profile,
@@ -178,7 +209,8 @@ class TuluTTSEngine:
 
         try:
             voices_list = subprocess.run(["say", "-v", "?"], capture_output=True, text=True, timeout=2).stdout.lower()
-        except Exception:
+        except Exception as err:
+            record_service_event("tulu-tts", "macos_voice_probe_failed", "Failed listing macOS TTS voices", level="WARNING", exc=err)
             voices_list = ""
 
         voice_candidate = None
@@ -223,15 +255,22 @@ class TuluTTSEngine:
                 if conv_res.returncode == 0 and os.path.exists(wav_path):
                     with open(wav_path, "rb") as f:
                         return f.read()
-        except Exception:
-            pass
+        except Exception as err:
+            record_service_event(
+                "tulu-tts",
+                "macos_say_failed",
+                "macOS system speech synthesis failed; falling back to formant engine",
+                level="WARNING",
+                capability_state=CAPABILITY_FALLBACK_USED,
+                exc=err,
+            )
         finally:
             for p in (aiff_path, wav_path):
                 if os.path.exists(p):
                     try:
                         os.remove(p)
-                    except OSError:
-                        pass
+                    except OSError as rm_err:
+                        record_service_event("tulu-tts", "temp_audio_cleanup_failed", f"Failed deleting {p}", level="WARNING", exc=rm_err)
         return None
 
     @classmethod

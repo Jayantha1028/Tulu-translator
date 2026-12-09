@@ -173,8 +173,9 @@ class TuluASRTrainer:
         if torch is not None and self.low_power:
             try:
                 torch.set_num_threads(2)
-            except Exception:
-                pass
+            except Exception as err:
+                from ..core.observability import record_service_event
+                record_service_event("tulu-asr-trainer", "thread_cap_skipped", "Unable to cap PyTorch threads", level="WARNING", exc=err)
 
         self.processor = None
         self.model = None

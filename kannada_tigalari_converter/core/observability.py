@@ -1,17 +1,25 @@
 """
 kannada_tigalari_converter.core.observability
 =============================================
-Lightweight structured logging ring buffer, latency percentile tracker (P95/P99),
-and request telemetry for Tulu translation, ASR, and OCR services.
+Lightweight structured logging ring buffer, standard logger bridge, latency
+percentile tracker (P95/P99), and capability state definitions for Tulu services.
 """
 
 from __future__ import annotations
 
 import collections
+import logging
 import threading
 import time
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
+
+CAPABILITY_READY = "ready"
+CAPABILITY_FALLBACK_USED = "fallback_used"
+CAPABILITY_OCR_FALLBACK_USED = "ocr_fallback_used"
+CAPABILITY_MODEL_UNAVAILABLE = "model_unavailable"
+CAPABILITY_DEPENDENCY_MISSING = "dependency_missing"
+CAPABILITY_ERROR = "error"
 
 
 class StructuredLogger:
@@ -106,3 +114,42 @@ class TelemetryTracker:
 # Global instances for unified application monitoring
 GLOBAL_LOGGER = StructuredLogger(max_entries=1000)
 GLOBAL_TELEMETRY = TelemetryTracker(window_seconds=60)
+
+
+def record_service_event(
+    service: str,
+    event: str,
+    message: str,
+    level: str = "WARNING",
+    capability_state: Optional[str] = None,
+    exc: Optional[BaseException] = None,
+    duration_ms: Optional[float] = None,
+    **extra: Any,
+) -> Dict[str, Any]:
+    """Emit a structured event to both GLOBAL_LOGGER and Python's standard logger."""
+    payload = dict(extra)
+    if capability_state:
+        payload["capability_state"] = capability_state
+    if exc is not None:
+        payload["error_type"] = type(exc).__name__
+        payload["error"] = str(exc)
+
+    entry = GLOBAL_LOGGER.log(
+        service=service,
+        level=level.upper(),
+        event=event,
+        message=message,
+        duration_ms=duration_ms,
+        **payload,
+    )
+    py_logger = logging.getLogger(f"kannada_tigalari_converter.{service}")
+    lvl = getattr(logging, level.upper(), logging.WARNING)
+    py_logger.log(
+        lvl,
+        "[%s:%s] (%s) %s",
+        service,
+        event,
+        capability_state or level.upper(),
+        f"{message} [{type(exc).__name__}: {exc}]" if exc is not None else message,
+    )
+    return entry

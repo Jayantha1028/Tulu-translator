@@ -216,8 +216,17 @@ def ocr_image(
     try:
         # Check if tesseract supports the requested language, fallback gracefully
         text = pytesseract.image_to_string(img, lang=lang, config=tess_config)
-    except pytesseract.TesseractError:
-        # Fallback to kannada or english if combined dictionary is missing
+    except pytesseract.TesseractError as err:
+        # Fallback to kannada if combined dictionary is missing
+        from ..core.observability import CAPABILITY_OCR_FALLBACK_USED, record_service_event
+        record_service_event(
+            "tulu-ocr",
+            "tesseract_lang_fallback",
+            f"Tesseract OCR with lang='{lang}' failed; falling back to lang='kan'",
+            level="WARNING",
+            capability_state=CAPABILITY_OCR_FALLBACK_USED,
+            exc=err,
+        )
         text = pytesseract.image_to_string(img, lang="kan")
 
     return clean_raw_ocr_text(text)
@@ -271,7 +280,16 @@ def ocr_pdf_pages(
             img = Image.open(io.BytesIO(pix.tobytes("png")))
             try:
                 extracted_text = pytesseract.image_to_string(img, lang=lang)
-            except Exception:
+            except Exception as err:
+                from ..core.observability import CAPABILITY_OCR_FALLBACK_USED, record_service_event
+                record_service_event(
+                    "tulu-ocr",
+                    "pdf_page_ocr_fallback",
+                    f"Page {p_num} Tesseract OCR with lang='{lang}' failed; falling back to lang='kan'",
+                    level="WARNING",
+                    capability_state=CAPABILITY_OCR_FALLBACK_USED,
+                    exc=err,
+                )
                 extracted_text = pytesseract.image_to_string(img, lang="kan")
 
             cleaned_text = clean_raw_ocr_text(extracted_text)

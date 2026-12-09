@@ -60,6 +60,36 @@ class TestObservability(unittest.TestCase):
         self.assertEqual(summary["min_latency_ms"], 10.0)
         self.assertEqual(summary["max_latency_ms"], 100.0)
 
+    def test_record_service_event_and_capability_states(self):
+        from kannada_tigalari_converter.core.observability import (
+            CAPABILITY_MODEL_UNAVAILABLE,
+            GLOBAL_LOGGER,
+            record_service_event,
+        )
+        from kannada_tigalari_converter.asr.tulu_phonetic_asr import TuluPhoneticASRInference
+        from kannada_tigalari_converter.nlp.tulu_nmt_pipeline import TuluNMTInference
+
+        entry = record_service_event(
+            "test-capability",
+            "simulated_failure",
+            "Model checkpoint missing",
+            level="ERROR",
+            capability_state=CAPABILITY_MODEL_UNAVAILABLE,
+            exc=FileNotFoundError("missing.pt"),
+        )
+        self.assertEqual(entry["extra"]["capability_state"], CAPABILITY_MODEL_UNAVAILABLE)
+        self.assertEqual(entry["extra"]["error_type"], "FileNotFoundError")
+
+        phon = TuluPhoneticASRInference(model_path="/nonexistent/phonetic.pt", device="cpu")
+        self.assertEqual(phon.capability_state, "model_unavailable")
+        self.assertIsNone(phon.model)
+
+        nmt = TuluNMTInference(model_path="/nonexistent/nmt.pt")
+        nmt_cap = nmt.get_capability_status()
+        self.assertFalse(nmt_cap["ready"])
+        self.assertEqual(nmt_cap["capability_state"], "model_unavailable")
+        self.assertTrue(any(e["event"] == "model_unavailable" for e in GLOBAL_LOGGER.tail(limit=10, service="tulu-nmt")))
+
 
 class TestMorphologyAnalyzerWrapper(unittest.TestCase):
     def setUp(self):

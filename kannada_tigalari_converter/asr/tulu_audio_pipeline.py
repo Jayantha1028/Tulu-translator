@@ -27,6 +27,19 @@ for p in (CURRENT_DIR, PARENT_DIR):
         sys.path.insert(0, p)
 
 try:
+    from ..core.observability import (
+        CAPABILITY_ERROR,
+        CAPABILITY_FALLBACK_USED,
+        record_service_event,
+    )
+except ImportError:
+    from kannada_tigalari_converter.core.observability import (
+        CAPABILITY_ERROR,
+        CAPABILITY_FALLBACK_USED,
+        record_service_event,
+    )
+
+try:
     import soundfile as sf
 except ImportError:
     sf = None
@@ -229,8 +242,15 @@ class AudioPreprocessor:
             mel_spec = np.dot(mel_filters, Sxx)
             log_mel = np.log(np.maximum(mel_spec, 1e-5))
             return log_mel
-        except Exception:
-            # Minimal feature vector placeholder if scipy missing
+        except Exception as err:
+            record_service_event(
+                "tulu-audio",
+                "mel_spectrogram_fallback",
+                "SciPy/torchaudio log-Mel extraction failed; returning zero spectrogram",
+                level="ERROR",
+                capability_state=CAPABILITY_ERROR,
+                exc=err,
+            )
             return np.zeros((n_mels, max(1, len(audio) // hop_length)), dtype=np.float32)
 
 
@@ -279,8 +299,15 @@ class SyntheticTuluAudioGenerator:
                 if os.path.exists(temp_aiff):
                     os.remove(temp_aiff)
                 return True
-        except Exception:
-            pass
+        except Exception as err:
+            record_service_event(
+                "tulu-audio",
+                "system_tts_unavailable",
+                "macOS 'say' synthesis failed; evaluating tone fallback flag",
+                level="WARNING",
+                capability_state=CAPABILITY_FALLBACK_USED,
+                exc=err,
+            )
 
         if not allow_tone_fallback:
             raise RuntimeError(

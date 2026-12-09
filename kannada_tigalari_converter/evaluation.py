@@ -422,8 +422,15 @@ def _evaluate_asr_regression(
             with open(whisper_summary_path, "r", encoding="utf-8") as f:
                 ws = json.load(f)
             summary["recorded_whisper_training_eval"] = ws.get("history", {}).get("eval_metrics", {})
-        except Exception:
-            pass
+        except Exception as err:
+            from .core.observability import record_service_event
+            record_service_event(
+                "tulu-eval",
+                "whisper_summary_unreadable",
+                f"Unable to read recorded Whisper training summary at {whisper_summary_path}",
+                level="WARNING",
+                exc=err,
+            )
 
     if not rows:
         return summary, review_rows

@@ -32,6 +32,7 @@ for p in (CURRENT_DIR, PARENT_DIR):
         sys.path.insert(0, p)
 
 from ..core.paths import DATASETS_DIR, SUBSETS_DIR
+from ..core.observability import CAPABILITY_ERROR, record_service_event
 from ..core.kannada_tigalari import kannada_to_tigalari
 from ..core.tulu_phonetic import kannada_to_latin
 from .data_cleaner import DataCleaner, DeduplicatedDataset
@@ -79,8 +80,15 @@ class ContinuousCorpusHarvester:
                     print(f"[Harvester] Resuming from checkpoint: {cp.get('articles_processed', 0)} articles, "
                           f"next_token: {cp.get('wiki_apcontinue', 'START')}")
                     return cp
-            except Exception:
-                pass
+            except Exception as err:
+                record_service_event(
+                    "tulu-scraper",
+                    "checkpoint_load_failed",
+                    f"Failed reading scraper checkpoint {CHECKPOINT_FILE}; starting fresh",
+                    level="WARNING",
+                    capability_state=CAPABILITY_ERROR,
+                    exc=err,
+                )
         return {
             "wiki_apcontinue": None,
             "articles_processed": 0,
@@ -244,8 +252,14 @@ class ContinuousCorpusHarvester:
                         }, min_words=1, min_chars=2, min_kannada_ratio=0.5)
                         if ok:
                             inserted += 1
-                except Exception:
-                    pass
+                except Exception as err:
+                    record_service_event(
+                        "tulu-scraper",
+                        "verb_paradigm_failed",
+                        f"Verb paradigm generation skipped for '{kn}'",
+                        level="WARNING",
+                        exc=err,
+                    )
             else:
                 try:
                     decl_table = decline_noun(kn)
@@ -261,8 +275,14 @@ class ContinuousCorpusHarvester:
                             }, min_words=1, min_chars=2, min_kannada_ratio=0.5)
                             if ok:
                                 inserted += 1
-                except Exception:
-                    pass
+                except Exception as err:
+                    record_service_event(
+                        "tulu-scraper",
+                        "noun_paradigm_failed",
+                        f"Noun declension generation skipped for '{kn}'",
+                        level="WARNING",
+                        exc=err,
+                    )
 
         self.checkpoint["paradigms_generated"] = True
         self._save_checkpoint()

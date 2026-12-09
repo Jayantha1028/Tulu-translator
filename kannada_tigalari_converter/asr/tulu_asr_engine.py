@@ -32,6 +32,14 @@ for p in (CURRENT_DIR, PARENT_DIR, ROOT_DIR):
         sys.path.insert(0, p)
 
 from ..core.paths import MODELS_DIR
+from ..core.observability import (
+    CAPABILITY_DEPENDENCY_MISSING,
+    CAPABILITY_ERROR,
+    CAPABILITY_FALLBACK_USED,
+    CAPABILITY_MODEL_UNAVAILABLE,
+    CAPABILITY_READY,
+    record_service_event,
+)
 from .tulu_audio_pipeline import AudioPreprocessor
 from ..core.kannada_tigalari import kannada_to_tigalari, tigalari_to_kannada
 from ..core.tulu_phonetic import kannada_to_latin, latin_to_kannada
@@ -66,6 +74,8 @@ class TuluASRResult:
     romanized: str = ""            # Explicit canonical ASCII romanization
     discrete_codes: Optional[List[int]] = None  # Discrete integer IDs (0-255)
     discrete_hex: str = ""         # Compact hex byte representation
+    capability_state: str = CAPABILITY_READY
+    status_reason: str = ""
 
     def __post_init__(self):
         if not self.romanized:
@@ -89,6 +99,8 @@ class TuluASRResult:
             "latency_ms": round(self.latency_ms, 2),
             "device": self.device,
             "audio_duration_sec": round(self.audio_duration_sec, 2),
+            "capability_state": self.capability_state,
+            "status_reason": self.status_reason,
         }
 
 
@@ -111,8 +123,31 @@ class TuluSpeechRecognizer:
         self.model = None
         self.processor = None
         self.phonetic_engine = None
+        self.capability_state: str = CAPABILITY_MODEL_UNAVAILABLE
+        self.status_reason: str = "ASR engine not initialized"
 
         self._init_engine()
+
+    def is_ready(self) -> bool:
+        """Return True when the requested ASR backend has an active acoustic/neural model."""
+        if self.asr_backend == "phonetic":
+            return self.phonetic_engine is not None and getattr(self.phonetic_engine, "model", None) is not None
+        if self.asr_backend == "auto":
+            phon_ok = self.phonetic_engine is not None and getattr(self.phonetic_engine, "model", None) is not None
+            return self.model is not None or phon_ok
+        return self.model is not None and self.processor is not None
+
+    def get_capability_status(self) -> Dict[str, Any]:
+        """Return explicit ASR backend load and capability status."""
+        return {
+            "ready": self.is_ready(),
+            "backend": self.asr_backend,
+            "capability_state": self.capability_state,
+            "reason": self.status_reason,
+            "device": self.device,
+            "whisper_loaded": self.model is not None and self.processor is not None,
+            "phonetic_loaded": self.phonetic_engine is not None and getattr(self.phonetic_engine, "model", None) is not None,
+        }
 
     def _select_device(self, preferred: Optional[str]) -> str:
         """Auto-detects fastest hardware acceleration (Apple Silicon MPS > CUDA > CPU)."""
@@ -131,23 +166,62 @@ class TuluSpeechRecognizer:
         if torch is not None:
             try:
                 torch.set_num_threads(2)
-            except Exception:
-                pass
+            except Exception as err:
+                record_service_event("tulu-asr", "thread_cap_skipped", "Unable to cap PyTorch CPU threads", level="WARNING", exc=err)
 
+        phon_reason = ""
         # Load lightweight 256-class Discrete Phonetic CTC backend when requested or in auto mode
         if self.asr_backend in ("phonetic", "auto"):
             try:
                 from .tulu_phonetic_asr import TuluPhoneticASRInference
                 phon_ckpt = os.path.join(ROOT_DIR, "models", "tulu_phonetic_ctc", "tulu_phonetic_asr.pt")
                 if os.path.isfile(phon_ckpt):
-                    self.phonetic_engine = TuluPhoneticASRInference(model_path=phon_ckpt, device=self.device)
+                    eng = TuluPhoneticASRInference(model_path=phon_ckpt, device=self.device)
+                    if getattr(eng, "model", None) is not None:
+                        self.phonetic_engine = eng
+                    else:
+                        phon_reason = eng.status_reason or "Phonetic CTC model unavailable"
+                else:
+                    phon_reason = f"Phonetic CTC checkpoint missing at {phon_ckpt}"
+                    record_service_event(
+                        "tulu-asr",
+                        "phonetic_checkpoint_missing",
+                        phon_reason,
+                        level="WARNING",
+                        capability_state=CAPABILITY_MODEL_UNAVAILABLE,
+                    )
             except Exception as err:
-                print(f"[Tulu ASR] Info: Phonetic CTC load skipped ({err}).")
+                phon_reason = f"Phonetic CTC load failed: {err}"
+                record_service_event(
+                    "tulu-asr",
+                    "phonetic_load_failed",
+                    phon_reason,
+                    level="ERROR",
+                    capability_state=CAPABILITY_MODEL_UNAVAILABLE,
+                    exc=err,
+                )
             if self.asr_backend == "phonetic":
+                if self.phonetic_engine is not None:
+                    self.capability_state = CAPABILITY_READY
+                    self.status_reason = "Discrete Phonetic CTC model loaded"
+                else:
+                    self.capability_state = CAPABILITY_DEPENDENCY_MISSING if torch is None else CAPABILITY_MODEL_UNAVAILABLE
+                    self.status_reason = phon_reason or "PyTorch dependency missing for Phonetic CTC"
                 return
 
+        whisper_reason = ""
+        lora_fallback_note = ""
         # Load Hugging Face Whisper model if available
-        if WhisperForConditionalGeneration is not None and torch is not None:
+        if WhisperForConditionalGeneration is None or torch is None:
+            whisper_reason = "Required ML dependencies (torch and/or transformers) are not installed"
+            record_service_event(
+                "tulu-asr",
+                "whisper_dependency_missing",
+                whisper_reason,
+                level="ERROR",
+                capability_state=CAPABILITY_DEPENDENCY_MISSING,
+            )
+        else:
             try:
                 # Load processor & model in float32 / float16
                 torch_device = torch.device(self.device)
@@ -174,9 +248,24 @@ class TuluSpeechRecognizer:
                             self.model = peft_model.merge_and_unload()
                             print(f"[Tulu ASR] Activated validated Tulu LoRA adapter (WER {adapter_wer:.3f})")
                         except Exception as err:
-                            print(f"[Tulu ASR] Info: Base Whisper loaded (LoRA note: {err})")
+                            lora_fallback_note = f"Base Whisper loaded without LoRA adapter ({err})"
+                            record_service_event(
+                                "tulu-asr",
+                                "whisper_lora_fallback",
+                                lora_fallback_note,
+                                level="WARNING",
+                                capability_state=CAPABILITY_FALLBACK_USED,
+                                exc=err,
+                            )
                     else:
-                        print(f"[Tulu ASR] Ignoring adapter with unusable or missing validation WER ({adapter_wer!r}); using base Whisper.")
+                        lora_fallback_note = f"Ignored Whisper LoRA adapter with invalid/missing validation WER ({adapter_wer!r})"
+                        record_service_event(
+                            "tulu-asr",
+                            "whisper_lora_rejected",
+                            lora_fallback_note,
+                            level="WARNING",
+                            capability_state=CAPABILITY_FALLBACK_USED,
+                        )
 
                 generation_config = getattr(self.model, "generation_config", None)
                 if generation_config is not None:
@@ -188,7 +277,37 @@ class TuluSpeechRecognizer:
                 self.model.eval()
                 print(f"[Tulu ASR] Loaded neural Whisper engine '{self.model_name}' on device '{self.device}'")
             except Exception as e:
-                print(f"[Tulu ASR] Info: Neural model load deferred ({e}). Operating in acoustic-matcher mode.")
+                self.model = None
+                self.processor = None
+                whisper_reason = f"Whisper model load failed: {e}"
+                record_service_event(
+                    "tulu-asr",
+                    "whisper_load_failed",
+                    whisper_reason,
+                    level="ERROR",
+                    capability_state=CAPABILITY_MODEL_UNAVAILABLE,
+                    exc=e,
+                )
+
+        if self.model is not None:
+            self.capability_state = CAPABILITY_FALLBACK_USED if lora_fallback_note else CAPABILITY_READY
+            self.status_reason = lora_fallback_note or "Whisper ASR engine loaded"
+        elif self.asr_backend == "auto" and self.phonetic_engine is not None:
+            self.capability_state = CAPABILITY_FALLBACK_USED
+            self.status_reason = f"Whisper unavailable ({whisper_reason}); using Phonetic CTC fallback"
+            record_service_event(
+                "tulu-asr",
+                "asr_fallback_used",
+                self.status_reason,
+                level="WARNING",
+                capability_state=CAPABILITY_FALLBACK_USED,
+            )
+        elif WhisperForConditionalGeneration is None or torch is None:
+            self.capability_state = CAPABILITY_DEPENDENCY_MISSING
+            self.status_reason = whisper_reason
+        else:
+            self.capability_state = CAPABILITY_MODEL_UNAVAILABLE
+            self.status_reason = whisper_reason or phon_reason or "No ASR model available"
 
     def transcribe(
         self,
@@ -209,6 +328,8 @@ class TuluSpeechRecognizer:
         kannada_text = ""
         confidence = 0.0
         preset_codes: Optional[List[int]] = None
+        tx_state = self.capability_state
+        tx_reason = self.status_reason
 
         # Option A: Discrete Phonetic CTC Backend when explicitly requested
         if self.asr_backend == "phonetic" and self.phonetic_engine is not None:
@@ -255,7 +376,16 @@ class TuluSpeechRecognizer:
                     if self.device == "mps" and hasattr(torch, "mps"):
                         torch.mps.empty_cache()
             except Exception as e:
-                print(f"[Tulu ASR] Neural decode notice: {e}, falling back to acoustic matcher.")
+                tx_state = CAPABILITY_ERROR
+                tx_reason = f"Whisper decode failed: {e}"
+                record_service_event(
+                    "tulu-asr",
+                    "whisper_decode_failed",
+                    tx_reason,
+                    level="ERROR",
+                    capability_state=CAPABILITY_ERROR,
+                    exc=e,
+                )
 
         # Option C: In auto mode only, fall back to Phonetic CTC if Whisper yielded nothing
         if not kannada_text and self.asr_backend == "auto" and self.phonetic_engine is not None:
@@ -263,10 +393,21 @@ class TuluSpeechRecognizer:
             kannada_text = phon_res.get("kannada") or phon_res.get("romanized") or ""
             preset_codes = phon_res.get("discrete_codes") or None
             confidence = float(phon_res.get("confidence", 0.5))
+            tx_state = CAPABILITY_FALLBACK_USED
+            tx_reason = tx_reason or "Used Phonetic CTC fallback after empty Whisper output"
+            record_service_event(
+                "tulu-asr",
+                "asr_phonetic_fallback_used",
+                tx_reason,
+                level="WARNING",
+                capability_state=CAPABILITY_FALLBACK_USED,
+            )
 
-        # Do not turn synthetic tones into guessed words when neural ASR is absent
-        # or fails. The old tone matcher had no text-dependent acoustic signal.
-        if not kannada_text:
+        if not self.is_ready() and not kannada_text:
+            tx_state = self.capability_state or CAPABILITY_MODEL_UNAVAILABLE
+            tx_reason = self.status_reason or "Requested ASR model is unavailable"
+            confidence = 0.0
+        elif not kannada_text:
             confidence = 0.0
 
         # 3. Canonical Script Normalization (ensures Kannada script for all downstream conversions)
@@ -402,8 +543,14 @@ class TuluSpeechRecognizer:
                         s_res = FullSentenceTranslator.translate(kannada_text, source_lang="tulu")
                         if s_res and s_res.translated_text:
                             english_trans = s_res.translated_text
-                    except Exception:
-                        pass
+                    except Exception as err:
+                        record_service_event(
+                            "tulu-asr",
+                            "post_asr_translation_failed",
+                            "Sentence translation fallback failed after ASR decode",
+                            level="WARNING",
+                            exc=err,
+                        )
                 if not english_trans:
                     # Fallback to morphology analysis
                     morph = morph_analyze(kannada_text)
@@ -425,6 +572,8 @@ class TuluSpeechRecognizer:
             device=self.device,
             audio_duration_sec=duration_sec,
             discrete_codes=preset_codes if preset_codes and kannada_text == canonical_recognition else None,
+            capability_state=tx_state,
+            status_reason=tx_reason,
         )
 
     @staticmethod
@@ -432,7 +581,14 @@ class TuluSpeechRecognizer:
         try:
             with open(summary_path, "r", encoding="utf-8") as summary_file:
                 return float(json.load(summary_file)["history"]["eval_metrics"]["wer"])
-        except (OSError, ValueError, KeyError, TypeError):
+        except (OSError, ValueError, KeyError, TypeError) as err:
+            record_service_event(
+                "tulu-asr",
+                "adapter_summary_unreadable",
+                f"Could not read adapter WER from {summary_path}",
+                level="WARNING",
+                exc=err,
+            )
             return None
 
     @staticmethod
@@ -455,7 +611,14 @@ class TuluSpeechRecognizer:
                 log_probabilities.append(chosen.squeeze(1))
             confidence = torch.stack(log_probabilities, dim=1).mean().exp().item()
             return float(min(1.0, max(0.0, confidence)))
-        except (AttributeError, IndexError, RuntimeError, TypeError, ValueError):
+        except (AttributeError, IndexError, RuntimeError, TypeError, ValueError) as err:
+            record_service_event(
+                "tulu-asr",
+                "generation_confidence_failed",
+                "Unable to compute Whisper token confidence",
+                level="WARNING",
+                exc=err,
+            )
             return 0.0
 
     def _snap_single_word(self, w: str) -> Tuple[str, str]:

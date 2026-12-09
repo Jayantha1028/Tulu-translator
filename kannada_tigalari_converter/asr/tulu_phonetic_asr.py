@@ -33,6 +33,23 @@ for p in (CURRENT_DIR, PARENT_DIR, ROOT_DIR):
         sys.path.insert(0, p)
 
 try:
+    from ..core.observability import (
+        CAPABILITY_DEPENDENCY_MISSING,
+        CAPABILITY_ERROR,
+        CAPABILITY_MODEL_UNAVAILABLE,
+        CAPABILITY_READY,
+        record_service_event,
+    )
+except ImportError:
+    from kannada_tigalari_converter.core.observability import (
+        CAPABILITY_DEPENDENCY_MISSING,
+        CAPABILITY_ERROR,
+        CAPABILITY_MODEL_UNAVAILABLE,
+        CAPABILITY_READY,
+        record_service_event,
+    )
+
+try:
     import torch
     import torch.nn as nn
     import torch.nn.functional as F
@@ -593,14 +610,59 @@ class TuluPhoneticASRInference:
         self.device = device or ("mps" if torch and torch.backends.mps.is_available() else "cpu")
         self.model = None
         self._lexicon_words: Optional[List[str]] = None
+        self.capability_state: str = CAPABILITY_MODEL_UNAVAILABLE
+        self.status_reason: str = "Phonetic CTC checkpoint not loaded"
 
         default_path = os.path.join(MODELS_DIR, "tulu_phonetic_ctc", "tulu_phonetic_asr.pt")
         target_path = model_path or default_path
+        if torch is None:
+            self.capability_state = CAPABILITY_DEPENDENCY_MISSING
+            self.status_reason = "PyTorch dependency missing for Phonetic CTC inference"
+            record_service_event(
+                "tulu-phonetic-asr",
+                "dependency_missing",
+                self.status_reason,
+                level="ERROR",
+                capability_state=CAPABILITY_DEPENDENCY_MISSING,
+            )
+            return
         if os.path.isfile(target_path):
-            self.load(target_path)
+            try:
+                self.load(target_path)
+            except Exception as err:
+                self.model = None
+                self.capability_state = CAPABILITY_MODEL_UNAVAILABLE
+                self.status_reason = f"Failed loading Phonetic CTC checkpoint: {err}"
+                record_service_event(
+                    "tulu-phonetic-asr",
+                    "checkpoint_load_failed",
+                    self.status_reason,
+                    level="ERROR",
+                    capability_state=CAPABILITY_MODEL_UNAVAILABLE,
+                    exc=err,
+                )
+        else:
+            self.capability_state = CAPABILITY_MODEL_UNAVAILABLE
+            self.status_reason = f"Checkpoint file not found: {target_path}"
+            record_service_event(
+                "tulu-phonetic-asr",
+                "checkpoint_missing",
+                self.status_reason,
+                level="WARNING",
+                capability_state=CAPABILITY_MODEL_UNAVAILABLE,
+            )
 
     def load(self, model_path: str):
         if torch is None:
+            self.capability_state = CAPABILITY_DEPENDENCY_MISSING
+            self.status_reason = "PyTorch dependency missing for Phonetic CTC checkpoint load"
+            record_service_event(
+                "tulu-phonetic-asr",
+                "dependency_missing",
+                self.status_reason,
+                level="ERROR",
+                capability_state=CAPABILITY_DEPENDENCY_MISSING,
+            )
             return
         checkpoint = torch.load(model_path, map_location=self.device, weights_only=True)
         self.model = TuluPhoneticAcousticModel(
@@ -614,6 +676,8 @@ class TuluPhoneticASRInference:
         self.model.load_state_dict(checkpoint["model_state_dict"])
         self.model.to(self.device)
         self.model.eval()
+        self.capability_state = CAPABILITY_READY
+        self.status_reason = f"Loaded Phonetic CTC checkpoint from {model_path}"
 
     def _get_lexicon_words(self) -> List[str]:
         if self._lexicon_words is None:
@@ -624,8 +688,14 @@ class TuluPhoneticASRInference:
                     w = (item.get("kannada") or "").strip()
                     if w and " " not in w:
                         words.add(w)
-            except Exception:
-                pass
+            except Exception as err:
+                record_service_event(
+                    "tulu-phonetic-asr",
+                    "lexicon_load_failed",
+                    "Unable to load rescoring lexicon; proceeding without lexicon rescoring",
+                    level="WARNING",
+                    exc=err,
+                )
             self._lexicon_words = sorted(words)
         return self._lexicon_words
 
@@ -662,19 +732,31 @@ class TuluPhoneticASRInference:
         dur_sec = len(audio) / 16000.0
 
         mel = AudioPreprocessor.compute_log_mel_spectrogram(audio, sr=16000, n_mels=80)
+        if torch is None or self.model is None:
+            state = CAPABILITY_DEPENDENCY_MISSING if torch is None else self.capability_state
+            return {
+                "discrete_codes": [],
+                "discrete_hex": "",
+                "kannada": "",
+                "tigalari": "",
+                "romanized": "",
+                "confidence": 0.0,
+                "latency_ms": round((time.time() - t0) * 1000.0, 2),
+                "audio_duration_sec": round(dur_sec, 2),
+                "device": self.device,
+                "capability_state": state,
+                "status_reason": self.status_reason,
+            }
         mel_tensor = torch.from_numpy(mel).float().unsqueeze(0).to(self.device)
 
         confidence = 0.0
-        if self.model is not None:
-            if use_beam_search:
-                batch_codes, batch_confs = self.model.decode_beam_search(mel_tensor, beam_width=8)
-                decoded_codes = batch_codes[0]
-                confidence = batch_confs[0]
-            else:
-                decoded_codes = self.model.decode_greedy(mel_tensor)[0]
-                confidence = 0.5
+        if use_beam_search:
+            batch_codes, batch_confs = self.model.decode_beam_search(mel_tensor, beam_width=8)
+            decoded_codes = batch_codes[0]
+            confidence = batch_confs[0]
         else:
-            decoded_codes = []
+            decoded_codes = self.model.decode_greedy(mel_tensor)[0]
+            confidence = 0.5
 
         kannada_text = decode_from_custom_code(decoded_codes, "kannada") if decoded_codes else ""
         if lexicon_rescore and kannada_text:
@@ -695,4 +777,6 @@ class TuluPhoneticASRInference:
             "latency_ms": round(latency, 2),
             "audio_duration_sec": round(dur_sec, 2),
             "device": self.device,
+            "capability_state": CAPABILITY_READY,
+            "status_reason": self.status_reason,
         }
