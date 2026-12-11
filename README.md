@@ -141,6 +141,7 @@ An experimental Python library, CLI, and Web Transliterator toolkit for the **Tu
 │   ├── harvest_boli_tulu_audio.py          # Harvester for BoLI Tulu Translation Showcase
 │   ├── harvest_languageshome_tulu_audio.py # Harvester for LanguagesHome native recordings
 │   ├── harvest_expanded_tulu_audio.py      # Harvester & 16kHz standardizer for Vaani + Wikimedia Commons audio
+│   ├── push_to_huggingface.py              # Publisher for Hugging Face corpus & audio Hub repos
 │   ├── train_and_verify_asr.py             # Whisper-LoRA training & verification runner
 │   └── train_phonetic_asr.py               # Discrete Phonetic CTC ASR trainer
 ├── tests/                                  # Auto-discovered unit & regression tests (`run_tests.py`)
@@ -320,9 +321,13 @@ Passing unit tests establishes **software and mapping correctness only** — it 
 
 ---
 
-### 9. Documentation & Corpus Details
+### 9. Documentation, Hugging Face Hub & Corpus Details
 
-For details on how `tulu_master_consolidated_corpus.csv` was aggregated, deduplicated, and normalized across 5 primary sources:
+All curated datasets, movie dialogues, and standardized `16kHz` audio splits are synced across both GitHub and Hugging Face Hub:
+- **Hugging Face Corpus Dataset:** [`JayanthaNayak/tulu-master-corpus`](https://huggingface.co/datasets/JayanthaNayak/tulu-master-corpus) (209,155 main corpus entries + 12,974 segregated `movie_dialogues` + subsets & NMT holdout splits)
+- **Hugging Face Speech Audioset:** [`JayanthaNayak/tulu-speech-audioset`](https://huggingface.co/datasets/JayanthaNayak/tulu-speech-audioset) (1,302 manifest clips / 1,170 train + 130 held-out test Parquet Audio shards, 1.80 hours)
+
+For details on how `tulu_master_consolidated_corpus.csv` was aggregated, deduplicated, and normalized across sources:
 👉 Read [`docs/TULU_MASTER_CORPUS_CREATION.md`](file:///Users/jayanthanayak/Side_task/Tulu_Model/docs/TULU_MASTER_CORPUS_CREATION.md).
 
 ---
