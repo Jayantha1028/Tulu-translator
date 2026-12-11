@@ -6,10 +6,9 @@ Packages and pushes:
   1. `JayanthaNayak/tulu-master-corpus`: All non-dialogue text, lexical, book,
      Wikipedia/Wikisource, parallel, and held-out NMT/OCR regression datasets,
      plus the isolated `subsets/tulu_movie_dialogues.csv` dataset.
-  2. `JayanthaNayak/tulu-speech-audioset`: All 1,302 standardized 16kHz mono
-     PCM16 Tulu speech recordings packaged cleanly as HuggingFace Audio Parquet
-     `train` (1,172 clips) and `test` (130 held-out clips) splits alongside
-     `real_speech_manifest.csv` and `asr_holdout_regression.csv`.
+  2. `JayanthaNayak/tulu-speech-audioset`: Standardized 16kHz mono PCM16 Tulu speech
+     recordings packaged cleanly as HuggingFace Audio Parquet `train` and `test`
+     splits alongside `real_speech_manifest.csv` and `asr_holdout_regression.csv`.
 """
 
 from __future__ import annotations
@@ -123,7 +122,7 @@ dialogues = load_dataset("JayanthaNayak/tulu-master-corpus", "movie_dialogues")
 """
 
 
-AUDIO_README = """---
+AUDIO_README_TEMPLATE = """---
 language:
 - tcy
 - kn
@@ -156,9 +155,9 @@ dataset_info:
     dtype: string
   splits:
   - name: train
-    num_examples: 1170
+    num_examples: {n_train}
   - name: test
-    num_examples: 130
+    num_examples: {n_test}
 configs:
 - config_name: default
   data_files:
@@ -168,22 +167,22 @@ configs:
     path: data/test-*.parquet
 ---
 
-# Tulu Real Spoken Audio Dataset (`1,302` Clips / `1.80 Hours`)
+# Tulu Real Spoken Audio Dataset (`{n_total:,}` Clips / `{hours:.2f} Hours`)
 
 Standardized `16,000 Hz` mono PCM16 spoken Tulu ASR dataset paired across Kannada script, Unicode 16.0 Tigalari script (`U+11380–U+113FF`), and canonical ASCII Romanization.
 
 ## Composition
 | Source | Clips | License / Attribution |
 | :--- | :---: | :--- |
-| **Vaani Tulu (Dakshin Kannada)** | 965 | CC-BY-4.0 (`grushaaaaa/indic-dialect-asr`, filtered intelligible) |
-| **BoLI Tulu Showcase (LIFE / Bhasha)** | 198 | Research / Community Showcase |
-| **LanguagesHome Native Collection** | 91 | Native Speaker Collection |
-| **Wikimedia Commons (Spell4Wiki & Lingua Libre)** | 48 | CC-BY / CC-BY-SA |
-| **Total** | **1,302** | **1.80 Hours (`6,470.4s`)** |
+| **Vaani Tulu (Dakshin Kannada)** | {n_vaani:,} | CC-BY-4.0 (`grushaaaaa/indic-dialect-asr`, filtered intelligible) |
+| **BoLI Tulu Showcase (LIFE / Bhasha)** | {n_boli:,} | Research / Community Showcase |
+| **LanguagesHome Native Collection** | {n_langhome:,} | Native Speaker Collection |
+| **Wikimedia Commons (Spell4Wiki & Lingua Libre)** | {n_commons:,} | CC-BY / CC-BY-SA |
+| **Total** | **{n_total:,}** | **{hours:.2f} Hours (`{total_sec:,.1f}s`)** |
 
 ## Canonical Splits
-- `train`: **1,170** eligible (`>= 0.3s`) recordings (`1,302` total manifest rows)
-- `test`: **130** held-out regression recordings (zero speaker-utterance overlap with `train`, matching `regression/asr_holdout_regression.csv`)
+- `train`: **{n_train:,}** eligible (`>= 0.3s`) recordings (`{n_total:,}` total manifest rows)
+- `test`: **{n_test:,}** held-out regression recordings (zero speaker-utterance overlap with `train`, matching `regression/asr_holdout_regression.csv`)
 
 ## Quick Usage
 ```python
@@ -306,15 +305,43 @@ def stage_audio_repo() -> str:
     _build_audio_parquet(train_recs, os.path.join(stage_dir, "data", "train-00000-of-00001.parquet"))
     _build_audio_parquet(test_recs, os.path.join(stage_dir, "data", "test-00000-of-00001.parquet"))
 
-    shutil.copy2(os.path.join(SUBSETS_DIR, "real_speech_manifest.csv"), os.path.join(stage_dir, "real_speech_manifest.csv"))
+    manifest_path = os.path.join(SUBSETS_DIR, "real_speech_manifest.csv")
+    shutil.copy2(manifest_path, os.path.join(stage_dir, "real_speech_manifest.csv"))
     shutil.copy2(
         os.path.join(SUBSETS_DIR, "regression", "asr_holdout_regression.csv"),
         os.path.join(stage_dir, "regression", "asr_holdout_regression.csv"),
     )
 
+    n_vaani = n_boli = n_langhome = n_commons = n_total = 0
+    total_sec = 0.0
+    with open(manifest_path, "r", encoding="utf-8") as mf:
+        for row in csv.DictReader(mf):
+            n_total += 1
+            total_sec += float(row.get("duration_sec") or 0.0)
+            src = (row.get("source") or "")
+            if "Vaani" in src:
+                n_vaani += 1
+            elif "BoLI" in src:
+                n_boli += 1
+            elif "LanguagesHome" in src:
+                n_langhome += 1
+            elif "Wikimedia Commons" in src:
+                n_commons += 1
+
+    readme_text = AUDIO_README_TEMPLATE.format(
+        n_train=len(train_recs),
+        n_test=len(test_recs),
+        n_total=n_total,
+        total_sec=total_sec,
+        hours=total_sec / 3600.0,
+        n_vaani=n_vaani,
+        n_boli=n_boli,
+        n_langhome=n_langhome,
+        n_commons=n_commons,
+    )
     with open(os.path.join(stage_dir, "README.md"), "w", encoding="utf-8") as f:
-        f.write(AUDIO_README)
-    return stage_dir
+        f.write(readme_text)
+    return stage_dir, n_total
 
 
 def main() -> None:
@@ -323,7 +350,7 @@ def main() -> None:
     print(f"[*] Authenticated to Hugging Face as: {whoami.get('name')}")
 
     corpus_dir = stage_corpus_repo()
-    audio_dir = stage_audio_repo()
+    audio_dir, n_audio_total = stage_audio_repo()
 
     print(f"\n[*] Ensuring dataset repo exists: {HF_CORPUS_REPO}")
     api.create_repo(repo_id=HF_CORPUS_REPO, repo_type="dataset", private=False, exist_ok=True)
@@ -332,17 +359,17 @@ def main() -> None:
         folder_path=corpus_dir,
         repo_id=HF_CORPUS_REPO,
         repo_type="dataset",
-        commit_message="Upload 209k+ Tulu master corpus, subsets, and 12.9k segregated movie/drama dialogues",
+        commit_message="Sync Tulu master corpus, subsets, and regression manifests",
     )
 
     print(f"\n[*] Ensuring dataset repo exists: {HF_AUDIO_REPO}")
     api.create_repo(repo_id=HF_AUDIO_REPO, repo_type="dataset", private=False, exist_ok=True)
-    print(f"[*] Uploading 1,302-clip 16kHz Tulu speech audioset -> {HF_AUDIO_REPO}...")
+    print(f"[*] Uploading {n_audio_total:,}-clip 16kHz Tulu speech audioset -> {HF_AUDIO_REPO}...")
     api.upload_folder(
         folder_path=audio_dir,
         repo_id=HF_AUDIO_REPO,
         repo_type="dataset",
-        commit_message="Upload 1,302 standardized 16kHz Tulu speech recordings (train/test Parquet + manifests)",
+        commit_message=f"Upload {n_audio_total:,} standardized 16kHz Tulu speech recordings (train/test Parquet + manifests)",
     )
 
     print("\n" + "=" * 72)

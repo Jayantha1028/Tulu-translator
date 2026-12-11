@@ -194,8 +194,8 @@ def _parse_commons_word_and_speaker(file_title: str) -> Tuple[Optional[str], str
     base = file_title.replace("File:", "", 1)
     stem, _ = os.path.splitext(base)
 
-    # Format 1: LL-Q34251 (tcy)-Speaker-Word.wav
-    m_ll = re.match(r"^LL-Q34251\s*\(tcy\)\s*-\s*([^-]+?)\s*-\s*(.+)$", stem, flags=re.IGNORECASE)
+    # Format 1: LL-Q34251 (tcy)-Speaker-Word.wav or LL-Q67999865 (tcy)-Speaker-Word.wav
+    m_ll = re.match(r"^LL-Q\d+\s*\(tcy\)\s*-\s*([^-]+?)\s*-\s*(.+)$", stem, flags=re.IGNORECASE)
     if m_ll:
         speaker, word = m_ll.group(1).strip(), m_ll.group(2).strip()
         if any("\u0C80" <= c <= "\u0CFF" for c in word):
@@ -211,11 +211,18 @@ def _parse_commons_word_and_speaker(file_title: str) -> Tuple[Optional[str], str
     return None, ""
 
 
-def harvest_wikimedia_commons_tulu(seen_texts: Set[str]) -> List[Dict[str, str]]:
+def harvest_wikimedia_commons_tulu(
+    seen_texts: Set[str],
+    start_index: int = 1,
+) -> List[Dict[str, str]]:
     """Downloads native spoken Tulu lexicon clips from Wikimedia Commons."""
     categories = (
         "Category:Lingua_Libre_pronunciation-tcy",
         "Category:Files_uploaded_by_spell4wiki_in_tcy",
+        "Category:Tulu_pronunciation_of_the_words_with_Tulu_script",
+    )
+    search_queries = (
+        'intitle:"LL-Q67999865"',
     )
     lex_map = {item["tulu_kannada"]: item["english"] for item in TULU_DICTIONARY}
     os.makedirs(COMMONS_AUDIO_DIR, exist_ok=True)
@@ -244,6 +251,31 @@ def harvest_wikimedia_commons_tulu(seen_texts: Set[str]) -> List[Dict[str, str]]
             if not cmcont:
                 break
 
+    for sr in search_queries:
+        sroffset = 0
+        while True:
+            url = (
+                "https://commons.wikimedia.org/w/api.php?action=query&list=search"
+                f"&srsearch={urllib.parse.quote(sr)}&srnamespace=6&srlimit=500&sroffset={sroffset}&format=json"
+            )
+            try:
+                data = _commons_json(url)
+            except Exception as err:
+                print(f"  [Commons Warning] Failed searching {sr}: {err}")
+                break
+            for item in data.get("query", {}).get("search", []):
+                t = item.get("title", "")
+                if t and t not in seen_titles:
+                    seen_titles.add(t)
+                    titles.append(t)
+            next_off = data.get("continue", {}).get("sroffset")
+            if next_off is None:
+                break
+            sroffset = next_off
+
+    # Keep stable ordering (Q34251 / Tcy- first, Q67999865 afterward) so existing IDs stay aligned.
+    titles.sort(key=lambda t: (0 if re.match(r"^File:(?:LL-Q34251|Tcy\s*-)", t, flags=re.IGNORECASE) else 1, t))
+
     # Batch resolve direct file URLs via imageinfo API (chunks of 40)
     url_map: Dict[str, str] = {}
     for i in range(0, len(titles), 40):
@@ -263,8 +295,8 @@ def harvest_wikimedia_commons_tulu(seen_texts: Set[str]) -> List[Dict[str, str]]
             print(f"  [Commons Warning] Failed imageinfo batch: {err}")
 
     rows: List[Dict[str, str]] = []
-    idx_counter = 0
-    for title in sorted(titles):
+    idx_counter = max(0, start_index - 1)
+    for title in titles:
         word_kn, src_label = _parse_commons_word_and_speaker(title)
         if not word_kn:
             continue
@@ -330,34 +362,47 @@ def harvest_wikimedia_commons_tulu(seen_texts: Set[str]) -> List[Dict[str, str]]
 
 
 def main() -> None:
-    existing_rows: List[Dict[str, str]] = []
+    baseline_rows: List[Dict[str, str]] = []
+    existing_commons_rows: List[Dict[str, str]] = []
     seen_texts: Set[str] = set()
     seen_ids: Set[str] = set()
+    max_commons_idx = 0
 
     if os.path.isfile(MANIFEST_PATH):
         with open(MANIFEST_PATH, "r", encoding="utf-8") as f:
             for r in csv.DictReader(f):
                 src = (r.get("source") or "").strip()
-                # Preserve existing baseline sources idempotently and rebuild newly harvested rows cleanly
-                if "LanguagesHome" in src or "BoLI" in src:
-                    rel_p = (r.get("audio_path") or "").strip()
-                    abs_p = rel_p if os.path.isabs(rel_p) else os.path.join(ROOT_DIR, rel_p)
-                    if not os.path.isfile(abs_p):
-                        continue
-                    kn = (r.get("tulu_kannada") or "").strip()
-                    norm = " ".join(kn.split()).lower()
-                    if r.get("audio_id") in seen_ids:
-                        continue
-                    seen_ids.add(r.get("audio_id", ""))
-                    if norm:
-                        seen_texts.add(norm)
-                    existing_rows.append(dict(r))
+                is_commons = "Wikimedia Commons" in src
+                if not ("LanguagesHome" in src or "BoLI" in src or is_commons):
+                    continue
+                rel_p = (r.get("audio_path") or "").strip()
+                abs_p = rel_p if os.path.isabs(rel_p) else os.path.join(ROOT_DIR, rel_p)
+                if not os.path.isfile(abs_p):
+                    continue
+                kn = (r.get("tulu_kannada") or "").strip()
+                norm = " ".join(kn.split()).lower()
+                aid = r.get("audio_id", "")
+                if aid in seen_ids:
+                    continue
+                m_idx = re.match(r"^commons_tcy_(\d+)$", aid)
+                if m_idx:
+                    max_commons_idx = max(max_commons_idx, int(m_idx.group(1)))
+                seen_ids.add(aid)
+                if norm:
+                    seen_texts.add(norm)
+                if is_commons:
+                    existing_commons_rows.append(dict(r))
+                else:
+                    baseline_rows.append(dict(r))
 
-    print(f"[*] Preserved baseline recordings: {len(existing_rows):,} (LanguagesHome + BoLI)")
+    print(
+        f"[*] Preserved baseline recordings: {len(baseline_rows):,} (LanguagesHome + BoLI) "
+        f"and {len(existing_commons_rows):,} existing Commons clips"
+    )
     vaani_rows = harvest_vaani_tulu(seen_texts)
-    commons_rows = harvest_wikimedia_commons_tulu(seen_texts)
+    commons_rows = existing_commons_rows + harvest_wikimedia_commons_tulu(seen_texts, start_index=max_commons_idx + 1)
 
-    all_rows = existing_rows + vaani_rows + commons_rows
+    all_rows = baseline_rows + vaani_rows + commons_rows
     fieldnames = [
         "audio_id", "audio_path", "duration_sec",
         "tulu_kannada", "tulu_tigalari", "tulu_latin",

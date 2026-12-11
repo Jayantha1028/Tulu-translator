@@ -120,7 +120,7 @@ An experimental Python library, CLI, and Web Transliterator toolkit for the **Tu
 │       ├── tulu_wikipedia_expanded.csv     # 24,969 Tulu Wikipedia dump sentences (non-drama)
 │       ├── tulu_ia_academy_books.csv       # 24,921 Internet Archive Karnataka Tulu Sahitya Academy sentences
 │       ├── tulu_hf_opus_parallel.csv       # 11,540 HuggingFace/OPUS/GitHub parallel & Tulu book entries
-│       ├── real_speech_manifest.csv        # 1,302 authentic spoken Tulu recordings (1.80 hrs) with 1:1 ground truth
+│       ├── real_speech_manifest.csv        # 1,323 authentic spoken Tulu recordings (1.81 hrs) with 1:1 ground truth
 │       ├── real_speech_data/               # Standardized 16kHz mono audio (LanguagesHome, BoLI, Vaani, Commons)
 │       ├── tulu_historical_gold_25k.csv    # 25,000 historical Tulu dictionary terms
 │       └── tulu_lexicon_1000.csv           # 1,000 benchmark Tulu vocabulary entries
@@ -274,15 +274,15 @@ python3 kannada_tigalari_converter/cli.py --decode-custom tigalari "84 40 78 102
 
 ### 7. Authentic Spoken Tulu Speech Corpus & Whisper-LoRA ASR
 
-This repository includes a curated authentic spoken Tulu audio collection of **1,302 native human recordings** (**1.80 hours**, 16kHz mono PCM `.wav`), paired 1:1 with ground-truth Kannada orthography, official Unicode 16.0 Tigalari script, canonical Roman transliteration, and source metadata:
+This repository includes a curated authentic spoken Tulu audio collection of **1,323 native human recordings** (**1.81 hours**, 16kHz mono PCM `.wav`), paired 1:1 with ground-truth Kannada orthography, official Unicode 16.0 Tigalari script, canonical Roman transliteration, and source metadata:
 
 | Collection Source | Spoken Clips | Audio Format | Ground-Truth Orthography |
 | :--- | :---: | :---: | :---: |
 | **Vaani Tulu (Dakshin Kannada)** | 965 | 16,000 Hz 16-bit Mono WAV | Kannada + Unicode 16.0 Tigalari + Roman |
 | **BoLI Tulu Showcase (LIFE / Bhasha)** | 198 | 16,000 Hz 16-bit Mono WAV | Kannada + Unicode 16.0 Tigalari + Roman + English |
 | **LanguagesHome Native Collection** | 91 | 16,000 Hz 16-bit Mono WAV | Kannada + Unicode 16.0 Tigalari + Roman + English |
-| **Wikimedia Commons (Spell4Wiki & Lingua Libre)** | 48 | 16,000 Hz 16-bit Mono WAV | Kannada + Unicode 16.0 Tigalari + Roman |
-| **Total Real Speech Dataset** | **1,302** | **16,000 Hz 16-bit Mono WAV** | **1.80 hrs Paired Multi-Script Audio** |
+| **Wikimedia Commons (Spell4Wiki & Lingua Libre)** | 69 | 16,000 Hz 16-bit Mono WAV | Kannada + Unicode 16.0 Tigalari + Roman |
+| **Total Real Speech Dataset** | **1,323** | **16,000 Hz 16-bit Mono WAV** | **1.81 hrs Paired Multi-Script Audio** |
 
 - **Zero-GPU / CPU-Friendly LoRA Training**:
   Because 99% of Whisper's weights remain frozen, fine-tuning only the small low-rank adapter matrices takes `< 500 MB RAM` and completes on Apple Silicon CPU/MPS without overheating your system:
@@ -325,7 +325,7 @@ Passing unit tests establishes **software and mapping correctness only** — it 
 
 All curated datasets, movie dialogues, and standardized `16kHz` audio splits are synced across both GitHub and Hugging Face Hub:
 - **Hugging Face Corpus Dataset:** [`JayanthaNayak/tulu-master-corpus`](https://huggingface.co/datasets/JayanthaNayak/tulu-master-corpus) (209,155 main corpus entries + 12,974 segregated `movie_dialogues` + subsets & NMT holdout splits)
-- **Hugging Face Speech Audioset:** [`JayanthaNayak/tulu-speech-audioset`](https://huggingface.co/datasets/JayanthaNayak/tulu-speech-audioset) (1,302 manifest clips / 1,170 train + 130 held-out test Parquet Audio shards, 1.80 hours)
+- **Hugging Face Speech Audioset:** [`JayanthaNayak/tulu-speech-audioset`](https://huggingface.co/datasets/JayanthaNayak/tulu-speech-audioset) (1,323 manifest clips / 1,188 train + 133 held-out test Parquet Audio shards, 1.81 hours)
 
 For details on how `tulu_master_consolidated_corpus.csv` was aggregated, deduplicated, and normalized across sources:
 👉 Read [`docs/TULU_MASTER_CORPUS_CREATION.md`](file:///Users/jayanthanayak/Side_task/Tulu_Model/docs/TULU_MASTER_CORPUS_CREATION.md).
