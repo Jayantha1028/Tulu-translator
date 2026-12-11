@@ -112,9 +112,14 @@ An experimental Python library, CLI, and Web Transliterator toolkit for the **Tu
 │   ├── sw.js                               # Service Worker for offline asset caching
 │   └── fonts/Mallige_Unicode_v2.ttf        # Embedded Unicode 16.0 Tigalari font
 ├── datasets/                               # Curated Datasets (Master Corpus, Lexicons, Audio)
-│   ├── tulu_master_single_source_of_truth.csv # 101,706 entries (Tigalari + paired English/Kannada columns)
-│   ├── tulu_master_consolidated_corpus.csv # 101,706 deduplicated multilingual entries
-│   └── subsets/                            # Domain-specific partitions, lexicons & speech data
+│   ├── tulu_master_single_source_of_truth.csv # 209,155 non-dialogue entries (Tigalari + Kannada/Latin/English)
+│   ├── tulu_master_consolidated_corpus.csv # 209,155 deduplicated non-dialogue entries (>2x 101,706 baseline)
+│   └── subsets/                            # Domain-specific partitions, dialogue isolation & speech data
+│       ├── tulu_movie_dialogues.csv        # 12,974 segregated cinema & stage-drama dialogue lines (disjoint)
+│       ├── tulu_wikisource_books.csv       # 48,113 Tulu Wikisource proofread book sentences (non-drama)
+│       ├── tulu_wikipedia_expanded.csv     # 24,969 Tulu Wikipedia dump sentences (non-drama)
+│       ├── tulu_ia_academy_books.csv       # 24,921 Internet Archive Karnataka Tulu Sahitya Academy sentences
+│       ├── tulu_hf_opus_parallel.csv       # 11,540 HuggingFace/OPUS/GitHub parallel & Tulu book entries
 │       ├── real_speech_manifest.csv        # 289 authentic spoken Tulu recordings with 1:1 ground truth
 │       ├── real_speech_data/               # Standardized 16kHz mono audio (LanguagesHome + BoLI)
 │       ├── tulu_historical_gold_25k.csv    # 25,000 historical Tulu dictionary terms
@@ -128,7 +133,8 @@ An experimental Python library, CLI, and Web Transliterator toolkit for the **Tu
 │   ├── TULU_MASTER_CORPUS_CREATION.md      # Detailed creation documentation for master corpus
 │   └── U11380.pdf                          # Official Unicode 16.0 Tulu-Tigalari Standard
 ├── scripts/                                # Harvesters, corpus builders, and ASR trainers
-│   ├── build_single_source_of_truth.py     # 100k SSOT corpus builder
+│   ├── expand_tulu_corpus_2x.py            # 2x multi-source Internet harvester & dialogue segregator
+│   ├── build_single_source_of_truth.py     # 209k+ SSOT & consolidated corpus builder
 │   ├── build_historical_gold_25k.py        # Historical 25k corpus builder
 │   ├── build_kn_en_corpus.py               # Kannada-English parallel corpus builder
 │   ├── romanize_corpus.py                  # Canonical corpus Romanization utility

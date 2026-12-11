@@ -1,23 +1,24 @@
 # Tulu Master Consolidated Corpus: Engineering & Creation Guide
-*A comprehensive breakdown of how `tulu_master_consolidated_corpus.csv` (75,178 records) was designed, harvested, sanitized, and synthesized.*
+*A comprehensive breakdown of how `tulu_master_consolidated_corpus.csv` (209,155 non-dialogue records, expanded >2x from 101,706) and the separate `datasets/subsets/tulu_movie_dialogues.csv` (12,974 cinema & stage-drama lines) were harvested, sanitized, segregated, and validated.*
 
 ---
 
 ## 1. Executive Overview
 
-[`tulu_master_consolidated_corpus.csv`](file:///Users/jayanthanayak/Side_task/Tulu_Model/datasets/tulu_master_consolidated_corpus.csv) is the master multi-script ground-truth dataset powering the Tulu-Tigalari Natural Language Processing (NLP) ecosystem, including:
+[`tulu_master_consolidated_corpus.csv`](file:///Users/jayanthanayak/Side_task/Tulu_Model/datasets/tulu_master_consolidated_corpus.csv) is the master multi-script ground-truth dataset powering the Tulu-Tigalari Natural Language Processing (NLP) ecosystem, while [`tulu_movie_dialogues.csv`](file:///Users/jayanthanayak/Side_task/Tulu_Model/datasets/subsets/tulu_movie_dialogues.csv) isolates cinema and stage-drama (`nataka`) dialogues strictly disjoint from the general corpus:
 - **Speech-to-Text (ASR)** acoustic alignment and vocabulary priming.
-- **Neural Machine Translation (NMT)** parallel sequence-to-sequence translation.
+- **Neural Machine Translation (NMT)** parallel sequence-to-sequence translation (with FLORES-200 benchmark sentences excluded to prevent leakage).
 - **Full-Sentence Grammar Syntax Engine** (SOV $\rightleftharpoons$ SVO reordering).
 - **Unicode 16.0 Tigalari Transliteration** validation.
 
-Every record is canonicalized across **three scripts** (Kannada script, official Unicode 16.0 Tigalari script, and ITRANS/Baraha phonetic Latin) alongside grammatical and semantic metadata.
+Every record is canonicalized across **three scripts** (Kannada script, official Unicode 16.0 Tigalari script, and canonical ASCII phonetic Latin) alongside source attribution and semantic metadata.
 
 ```
-Total Records  : 75,178 unique sentences & lexical entries
-Scripts Synced : 3 (Kannada U+0C80–U+0CFF, Tigalari U+11380–U+113FF, Latin ASCII)
-Storage Format : Standardized CSV (UTF-8)
-Deduplication  : O(1) MD5 Canonical Fingerprinting
+Main Corpus    : 209,155 unique non-dialogue sentences & lexical entries (>2x 101,706 baseline)
+Movie/Drama    : 12,974 segregated dialogue lines in datasets/subsets/tulu_movie_dialogues.csv (0 overlap)
+Scripts Synced : 3 (Kannada U+0C80–U+0CFF, Tigalari U+11380–U+113FF, ASCII Roman)
+Storage Format : Standardized CSV (UTF-8, <96 MiB each for GitHub compatibility)
+Deduplication  : O(1) MD5 Canonical Fingerprinting & FLORES Benchmark Exclusion
 ```
 
 ---
@@ -82,20 +83,33 @@ flowchart TD
 
 ---
 
-## 4. Source Breakdown & Distribution
+## 4. 2x Expanded Source Breakdown & Movie Dialogue Isolation
+
+Non-dialogue master corpus (`209,155` unique entries built via `scripts/expand_tulu_corpus_2x.py` and `scripts/build_single_source_of_truth.py`):
 
 ```
-Breakdown of Records by Origin:
-══════════════════════════════════════════════════════════
-1. Morphological Paradigms & Grammar Inflections : 59,479
-2. Tulu Wikipedia (tcy.wikipedia.org)            : 13,929
-3. Native Core Lexicon (1,000 Dataset)           :    971
-4. English Wiktionary Category Lemmas            :    349
-5. AATA Digitized Book Library (Abbakka)         :    270
-6. 1886 Basel Mission Historical Dictionary      :    112
-7. AATA Digitized Book Library (Sodara)          :     68
-──────────────────────────────────────────────────────────
-Total Clean, Deduplicated Records                : 75,178
+Top-Level Harvested Sources in Master Consolidated Corpus (209,155 Total):
+══════════════════════════════════════════════════════════════════════════
+1. Tulu Wikisource Books (tcywikisource non-drama XML)  : 46,886
+2. Consolidated Tulu Core & Historical Lexicons         : 30,861
+3. Dravidian Tulu SOV Syntax Paradigms                  : 30,648
+4. Internet Archive Tulu Sahitya Academy (IA TSA books) : 24,178
+5. Historical Gold 25k Lexicon                          : 23,139
+6. Tulu Wikipedia Expanded Dump (tcywiki non-drama)     : 22,122
+7. Wikipedia High Quality Segment                       :  9,521
+8. HuggingFace Parallel EN-Tulu (Sankyhugging123/mi_kh) :  7,066
+9. Brigel 1872 Plural Paradigms                         :  6,797
+10. OPUS translatewiki & wikimedia (tcy)                :  3,489
+11. AATA OCR Sodara Habba & Original Wikipedia          :  3,140
+12. GitHub MILE-IISc TuluDocuments & TuluLegalRAG       :    977
+13. Manner 1886 Dictionary & English Wiktionary         :    331
+──────────────────────────────────────────────────────────────────────────
+Total Clean, Disjoint, Benchmark-Free Main Corpus       : 209,155
+
+Segregated Movie & Stage Drama Dialogues (`datasets/subsets/tulu_movie_dialogues.csv`):
+══════════════════════════════════════════════════════════════════════════
+- IA TSA Drama & Cinema Books + AATA #51/#25/#94/#8 + Wikisource Plays : 12,974 lines
+  (240 named speakers; strictly excluded from master/SSOT corpora with 0 overlap)
 ```
 
 ---

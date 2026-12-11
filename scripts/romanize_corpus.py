@@ -16,14 +16,13 @@ BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if BASE_DIR not in sys.path:
     sys.path.insert(0, BASE_DIR)
 
+from kannada_tigalari_converter.core.paths import DATASETS_DIR, resolve_dataset_path
 from kannada_tigalari_converter.lexicon.romanization_scheme import to_canonical_roman
-
-DATASETS_DIR = os.path.join(BASE_DIR, "datasets")
 
 
 def romanize_master_corpus():
     src = os.path.join(DATASETS_DIR, "tulu_master_consolidated_corpus.csv")
-    dst = os.path.join(DATASETS_DIR, "tulu_master_corpus_romanized.csv")
+    dst = resolve_dataset_path("tulu_master_corpus_romanized.csv", prefer_subsets=True)
     if not os.path.exists(src):
         print(f"Skipping master corpus: {src} not found")
         return
@@ -59,8 +58,8 @@ def romanize_master_corpus():
 
 
 def romanize_lexicon_1000():
-    src = os.path.join(DATASETS_DIR, "tulu_lexicon_1000.csv")
-    dst = os.path.join(DATASETS_DIR, "tulu_lexicon_1000_romanized.csv")
+    src = resolve_dataset_path("tulu_lexicon_1000.csv", prefer_subsets=True)
+    dst = resolve_dataset_path("tulu_lexicon_1000_romanized.csv", prefer_subsets=True)
     if not os.path.exists(src):
         print(f"Skipping lexicon 1000: {src} not found")
         return
@@ -88,8 +87,8 @@ def romanize_lexicon_1000():
 
 
 def romanize_lexicon_250():
-    src = os.path.join(DATASETS_DIR, "tulu_lexicon_250.csv")
-    dst = os.path.join(DATASETS_DIR, "tulu_lexicon_250_romanized.csv")
+    src = resolve_dataset_path("tulu_lexicon_250.csv", prefer_subsets=True)
+    dst = resolve_dataset_path("tulu_lexicon_250_romanized.csv", prefer_subsets=True)
     if not os.path.exists(src):
         print(f"Skipping lexicon 250: {src} not found")
         return

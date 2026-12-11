@@ -348,10 +348,9 @@ def harvest_all_datasets() -> List[Dict[str, str]]:
                     count += 1
         print(f"    Loaded {count:,} records from Wiktionary Lemmas.")
 
-    # 6. AATA OCR Corpora (Sodara Habba & Abbakka)
+    # 6. AATA OCR Non-Drama Corpus (Sodara Habba; Rani Abbakka drama lines belong in tulu_movie_dialogues.csv)
     for ocr_fn, book_name in [
         ("aatana_ocr_sodara_habba.csv", "AATA OCR Sodara Habba"),
-        ("aatana_ocr_ullal_abbakka.csv", "AATA OCR Rani Abbakka"),
     ]:
         ocr_path = find_dataset_path(ocr_fn)
         if os.path.exists(ocr_path):
@@ -376,29 +375,39 @@ def harvest_all_datasets() -> List[Dict[str, str]]:
                         count += 1
             print(f"    Loaded {count:,} records from {book_name}.")
 
-    # 7. tulu_nmt_parallel_corpus.csv
-    nmt_path = find_dataset_path("tulu_nmt_parallel_corpus.csv")
-    if os.path.exists(nmt_path):
-        print(f"[*] Loading '{os.path.basename(nmt_path)}'...")
-        with open(nmt_path, "r", encoding="utf-8") as f:
-            reader = csv.DictReader(f)
-            count = 0
-            for r in reader:
-                kn = clean_text(r.get("tcy_Knda"))
-                tig = clean_text(r.get("tcy_Tglr")) or (kannada_to_tigalari(kn) if kn else "")
-                lat = clean_text(r.get("tcy_Phonetic")) or (kannada_to_latin(kn) if kn else "")
-                en = clean_text(r.get("eng_Latn"))
-                if tig and kn:
-                    aggregated.append({
-                        "tulu_tigalari": tig,
-                        "tulu_kannada": kn,
-                        "tulu_latin": lat,
-                        "english_translation": en,
-                        "category_or_domain": "Parallel Benchmark",
-                        "corpus_source": "FLORES NMT Benchmark",
-                    })
-                    count += 1
-        print(f"    Loaded {count:,} records from NMT Parallel Corpus.")
+    # Note: tulu_nmt_parallel_corpus.csv (FLORES NMT Benchmark) is intentionally excluded
+    # from the training corpus to prevent evaluation benchmark leakage.
+
+    # 7. Newly Harvested Internet Tulu Book & Parallel Subsets (non-dialogue, benchmark-free)
+    for subset_fn in (
+        "tulu_hf_opus_parallel.csv",
+        "tulu_wikisource_books.csv",
+        "tulu_wikipedia_expanded.csv",
+        "tulu_ia_academy_books.csv",
+    ):
+        sub_path = find_dataset_path(subset_fn)
+        if os.path.exists(sub_path):
+            print(f"[*] Loading '{subset_fn}'...")
+            with open(sub_path, "r", encoding="utf-8") as f:
+                count = 0
+                for r in csv.DictReader(f):
+                    kn = clean_text(r.get("tulu_kannada"))
+                    tig = clean_text(r.get("tulu_tigalari")) or (kannada_to_tigalari(kn) if kn else "")
+                    lat = clean_text(r.get("tulu_latin")) or (kannada_to_latin(kn) if kn else "")
+                    en = clean_text(r.get("english_translation"))
+                    src = clean_text(r.get("corpus_source")) or subset_fn
+                    cat = clean_text(r.get("category_or_domain")) or "Tulu Books"
+                    if tig and kn and en:
+                        aggregated.append({
+                            "tulu_tigalari": tig,
+                            "tulu_kannada": kn,
+                            "tulu_latin": lat,
+                            "english_translation": en,
+                            "category_or_domain": cat,
+                            "corpus_source": src,
+                        })
+                        count += 1
+            print(f"    Loaded {count:,} records from {subset_fn}.")
 
     # 8. tulu_web_corpus_high_quality.csv
     web_hq_path = find_dataset_path("tulu_web_corpus_high_quality.csv")
@@ -747,12 +756,28 @@ def generate_systematic_expansion(current_count: int, target_count: int = 105000
 
 
 def build_single_source_of_truth():
-    """Builds, validates, deduplicates, and saves the Single Source of Truth dataset."""
+    """Builds, validates, deduplicates, and saves the Single Source of Truth dataset (2x expanded)."""
+    from kannada_tigalari_converter.nlp.tulu_nmt_pipeline import TuluNMTTrainer
+    from kannada_tigalari_converter.scrapers.data_cleaner import DataCleaner
+
     print("=" * 80)
-    print("BUILDING TULU MASTER SINGLE SOURCE OF TRUTH (SSOT) DATASET (100,000+ VALUES)")
+    print("BUILDING TULU MASTER SINGLE SOURCE OF TRUTH (SSOT) DATASET (203,412+ / 2x VALUES)")
     print("=" * 80)
 
-    # 1. Gather all existing subsets
+    # Load segregated movie/drama dialogue fingerprints & FLORES benchmark sets for strict exclusion
+    dialogue_fps: Set[str] = set()
+    dlg_csv = find_dataset_path("tulu_movie_dialogues.csv")
+    if os.path.isfile(dlg_csv):
+        with open(dlg_csv, "r", encoding="utf-8") as f:
+            for r in csv.DictReader(f):
+                fp = DataCleaner.compute_fingerprint(r.get("dialogue_kannada", ""))
+                if fp:
+                    dialogue_fps.add(fp)
+    print(f"[*] Loaded {len(dialogue_fps):,} segregated movie/drama dialogue fingerprints to exclude.")
+
+    bench_kn, bench_rom, bench_en = TuluNMTTrainer._benchmark_exclusion_sets()
+
+    # 1. Gather all existing & newly harvested non-dialogue subsets
     raw_records = harvest_all_datasets()
     print(f"\n[+] Total raw aggregated records from subsets: {len(raw_records):,}")
 
@@ -761,48 +786,124 @@ def build_single_source_of_truth():
     raw_records.extend(manner_records)
     print(f"[+] Total raw records after Manner full ingestion: {len(raw_records):,}")
 
-    # 3. Deduplicate existing records by Tigalari text first
-    print("\n[+] Preliminary deduplication on base corpus...")
+    # 3. Deduplicate strictly by canonical Kannada fingerprint + Tigalari text
+    print("\n[+] Canonical deduplication, dialogue exclusion & benchmark de-leaking...")
     dedup_map: Dict[str, Dict[str, str]] = {}
+    excluded_flores = 0
+    excluded_dialogue = 0
+    excluded_invalid = 0
+
     for r in raw_records:
-        tig = r["tulu_tigalari"].strip()
+        src = (r.get("corpus_source") or "").strip()
+        if "flores" in src.lower() or "rani abbakka" in src.lower():
+            if "flores" in src.lower():
+                excluded_flores += 1
+            else:
+                excluded_dialogue += 1
+            continue
+
         kn = r["tulu_kannada"].strip()
+        en = (r.get("english_translation") or "").strip()
+        if not kn or not en:
+            excluded_invalid += 1
+            continue
+
+        ok_valid, _ = DataCleaner.is_valid_tulu_kannada(
+            kn, min_words=1, min_chars=1, min_kannada_ratio=0.35
+        )
+        if not ok_valid:
+            excluded_invalid += 1
+            continue
+
+        fp = DataCleaner.compute_fingerprint(kn)
+        if not fp:
+            excluded_invalid += 1
+            continue
+        if fp in dialogue_fps:
+            excluded_dialogue += 1
+            continue
+        if (
+            TuluNMTTrainer._norm_text(kn) in bench_kn
+            or TuluNMTTrainer._norm_text(to_canonical_roman(kn)) in bench_rom
+            or TuluNMTTrainer._norm_text(en) in bench_en
+        ):
+            excluded_flores += 1
+            continue
+
+        tig = r["tulu_tigalari"].strip()
         if not tig or not is_clean_tigalari(tig):
-            if kn and any(0x0C80 <= ord(c) <= 0x0CFF for c in kn):
+            if any(0x0C80 <= ord(c) <= 0x0CFF for c in kn):
                 tig = kannada_to_tigalari(kn)
                 r["tulu_tigalari"] = tig
         if not tig or not is_clean_tigalari(tig):
+            excluded_invalid += 1
             continue
         if len(tig.strip()) <= 1 and not any(0x11380 <= ord(c) <= 0x113FF for c in tig):
+            excluded_invalid += 1
             continue
 
-        if tig in dedup_map:
-            if record_quality_score(r) > record_quality_score(dedup_map[tig]):
-                dedup_map[tig] = r
+        if fp in dedup_map:
+            if record_quality_score(r) > record_quality_score(dedup_map[fp]):
+                dedup_map[fp] = r
         else:
-            dedup_map[tig] = r
+            dedup_map[fp] = r
 
-    current_unique_count = len(dedup_map)
-    print(f"    Base unique count: {current_unique_count:,}")
+    print(
+        f"    Base unique clean count: {len(dedup_map):,} "
+        f"(excluded FLORES={excluded_flores}, dialogues={excluded_dialogue}, invalid={excluded_invalid})"
+    )
 
-    # 4. If under 100,000, perform systematic linguistic expansion
-    if current_unique_count < 100500:
-        expansion_records = generate_systematic_expansion(current_unique_count, target_count=101000)
+    # 4. If somehow under 205,000, perform systematic linguistic expansion (currently skipped since real harvested >205k)
+    if len(dedup_map) < 205000:
+        expansion_records = generate_systematic_expansion(len(dedup_map), target_count=205000)
         for r in expansion_records:
+            kn = r["tulu_kannada"].strip()
             tig = r["tulu_tigalari"].strip()
-            if not tig or not is_clean_tigalari(tig):
+            fp = DataCleaner.compute_fingerprint(kn)
+            if not fp or fp in dialogue_fps or not tig or not is_clean_tigalari(tig):
                 continue
-            if tig in dedup_map:
-                if record_quality_score(r) > record_quality_score(dedup_map[tig]):
-                    dedup_map[tig] = r
-            else:
-                dedup_map[tig] = r
+            if fp not in dedup_map:
+                dedup_map[fp] = r
 
     unique_records = list(dedup_map.values())
-    print(f"\n[+] Final unique high-fidelity entries: {len(unique_records):,}")
+    print(f"\n[+] Final unique verified entries before byte budget check: {len(unique_records):,}")
 
-    # Enforce strictly >= 100,000 records
-    assert len(unique_records) >= 100000, f"Error: Dataset has {len(unique_records)} records, expected >= 100,000!"
+    # Fit cleanly under GitHub's 100 MiB (104,857,600 bytes) hard limit (~97 MiB max) while preserving >= 203,412 (2x) rows
+    max_csv_bytes = 97 * 1024 * 1024  # ~101.7 MB (< 104.86 MB GitHub limit)
+    monolingual_new_cats = {
+        "Tulu Books (Wikisource)",
+        "Tulu Encyclopedia (Wikipedia)",
+        "Tulu Books (Internet Archive TSA)",
+    }
+
+    def estimate_row_bytes(rec: Dict[str, str], idx: int) -> int:
+        return (
+            len(rec["tulu_tigalari"].encode("utf-8"))
+            + len(rec["tulu_kannada"].encode("utf-8"))
+            + len(rec["tulu_latin"].encode("utf-8"))
+            + len(rec["english_translation"].encode("utf-8"))
+            + len(rec["category_or_domain"].encode("utf-8"))
+            + len(rec["corpus_source"].encode("utf-8"))
+            + len(str(idx)) + 16
+        )
+
+    total_est = sum(estimate_row_bytes(r, i) for i, r in enumerate(unique_records, 1))
+    if total_est > max_csv_bytes:
+        core_recs = [r for r in unique_records if r.get("category_or_domain") not in monolingual_new_cats]
+        mono_recs = [r for r in unique_records if r.get("category_or_domain") in monolingual_new_cats]
+        mono_recs.sort(key=lambda r: (len(r["tulu_kannada"]), r["tulu_latin"]))
+        kept = list(core_recs)
+        running_bytes = sum(estimate_row_bytes(r, i) for i, r in enumerate(kept, 1))
+        for r in mono_recs:
+            rb = estimate_row_bytes(r, len(kept) + 1)
+            if running_bytes + rb <= max_csv_bytes:
+                kept.append(r)
+                running_bytes += rb
+        unique_records = kept
+        print(f"    Trimmed longest monolingual prose to keep CSV <= 97 MiB: {len(unique_records):,} rows (~{running_bytes / (1024*1024):.1f} MiB)")
+
+    # Enforce strictly >= 203,412 records (2x previous 101,706 baseline)
+    assert len(unique_records) >= 203412, f"Error: Dataset has {len(unique_records)} records, expected >= 203,412 (2x)!"
 
     # Sort records logically: Category/Domain, length, alphabetical
     print("\n[+] Sorting records for optimal indexing and LLM fine-tuning...")

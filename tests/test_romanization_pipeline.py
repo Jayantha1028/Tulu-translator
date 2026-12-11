@@ -133,9 +133,9 @@ class TestRomanizedDatasets(unittest.TestCase):
                 self.assertTrue(any(0x11380 <= ord(c) <= 0x113FF for c in tig))
                 if sample_count >= 100:
                     break
-            # Verify at least 100,000 clean entries
+            # Verify at least 200,000 clean entries (2x expanded baseline)
             total_count = sample_count + sum(1 for _ in reader)
-            self.assertGreaterEqual(total_count, 100000, "Single Source of Truth must contain >= 100,000 entries")
+            self.assertGreaterEqual(total_count, 200000, "Single Source of Truth must contain >= 200,000 entries")
 
 
 class TestRomanizedTokenizer(unittest.TestCase):
