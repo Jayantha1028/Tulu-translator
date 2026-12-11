@@ -1,8 +1,8 @@
 """
 Whisper-LoRA ASR Fine-Tuning & End-to-End Multi-Script Verification
 ====================================================================
-Fine-tunes Whisper-tiny low-rank adaptation (LoRA) matrices on 287 authentic
-spoken Tulu audio recordings (< 500 MB RAM, CPU/MPS thermal-safe).
+Fine-tunes Whisper-tiny low-rank adaptation (LoRA) matrices on all authentic
+spoken Tulu audio recordings in `real_speech_manifest.csv` (< 500 MB RAM, CPU/MPS thermal-safe).
 Then verifies end-to-end multi-script inference:
 Audio -> Spoken Kannada -> Unicode 16.0 Tigalari -> English Translation.
 """
@@ -41,7 +41,7 @@ def main(skip_train: bool = False):
 
         t0 = time.time()
         res = trainer.train(
-            num_samples=289,
+            num_samples=0,
             epochs=3,
             batch_size=4,
             learning_rate=1e-3,

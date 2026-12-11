@@ -120,8 +120,8 @@ An experimental Python library, CLI, and Web Transliterator toolkit for the **Tu
 │       ├── tulu_wikipedia_expanded.csv     # 24,969 Tulu Wikipedia dump sentences (non-drama)
 │       ├── tulu_ia_academy_books.csv       # 24,921 Internet Archive Karnataka Tulu Sahitya Academy sentences
 │       ├── tulu_hf_opus_parallel.csv       # 11,540 HuggingFace/OPUS/GitHub parallel & Tulu book entries
-│       ├── real_speech_manifest.csv        # 289 authentic spoken Tulu recordings with 1:1 ground truth
-│       ├── real_speech_data/               # Standardized 16kHz mono audio (LanguagesHome + BoLI)
+│       ├── real_speech_manifest.csv        # 1,302 authentic spoken Tulu recordings (1.80 hrs) with 1:1 ground truth
+│       ├── real_speech_data/               # Standardized 16kHz mono audio (LanguagesHome, BoLI, Vaani, Commons)
 │       ├── tulu_historical_gold_25k.csv    # 25,000 historical Tulu dictionary terms
 │       └── tulu_lexicon_1000.csv           # 1,000 benchmark Tulu vocabulary entries
 ├── models/                                 # Trained Speech & Neural Model Checkpoints
@@ -140,6 +140,7 @@ An experimental Python library, CLI, and Web Transliterator toolkit for the **Tu
 │   ├── romanize_corpus.py                  # Canonical corpus Romanization utility
 │   ├── harvest_boli_tulu_audio.py          # Harvester for BoLI Tulu Translation Showcase
 │   ├── harvest_languageshome_tulu_audio.py # Harvester for LanguagesHome native recordings
+│   ├── harvest_expanded_tulu_audio.py      # Harvester & 16kHz standardizer for Vaani + Wikimedia Commons audio
 │   ├── train_and_verify_asr.py             # Whisper-LoRA training & verification runner
 │   └── train_phonetic_asr.py               # Discrete Phonetic CTC ASR trainer
 ├── tests/                                  # Auto-discovered unit & regression tests (`run_tests.py`)
@@ -272,22 +273,24 @@ python3 kannada_tigalari_converter/cli.py --decode-custom tigalari "84 40 78 102
 
 ### 7. Authentic Spoken Tulu Speech Corpus & Whisper-LoRA ASR
 
-This repository includes a curated authentic spoken Tulu audio collection of **289 native human recordings** (16kHz mono PCM `.wav`), paired 1:1 with ground-truth Kannada orthography, official Unicode 16.0 Tigalari script, canonical Roman transliteration, and English translations:
+This repository includes a curated authentic spoken Tulu audio collection of **1,302 native human recordings** (**1.80 hours**, 16kHz mono PCM `.wav`), paired 1:1 with ground-truth Kannada orthography, official Unicode 16.0 Tigalari script, canonical Roman transliteration, and source metadata:
 
 | Collection Source | Spoken Clips | Audio Format | Ground-Truth Orthography |
 | :--- | :---: | :---: | :---: |
-| **LanguagesHome Native Collection** | 91 | 16,000 Hz 16-bit Mono WAV | Kannada + Unicode 16.0 Tigalari + Roman + English |
+| **Vaani Tulu (Dakshin Kannada)** | 965 | 16,000 Hz 16-bit Mono WAV | Kannada + Unicode 16.0 Tigalari + Roman |
 | **BoLI Tulu Showcase (LIFE / Bhasha)** | 198 | 16,000 Hz 16-bit Mono WAV | Kannada + Unicode 16.0 Tigalari + Roman + English |
-| **Total Real Speech Dataset** | **289** | **16,000 Hz 16-bit Mono WAV** | **Paired Multi-Script Orthographies** |
+| **LanguagesHome Native Collection** | 91 | 16,000 Hz 16-bit Mono WAV | Kannada + Unicode 16.0 Tigalari + Roman + English |
+| **Wikimedia Commons (Spell4Wiki & Lingua Libre)** | 48 | 16,000 Hz 16-bit Mono WAV | Kannada + Unicode 16.0 Tigalari + Roman |
+| **Total Real Speech Dataset** | **1,302** | **16,000 Hz 16-bit Mono WAV** | **1.80 hrs Paired Multi-Script Audio** |
 
 - **Zero-GPU / CPU-Friendly LoRA Training**:
-  Because 99% of Whisper's weights remain frozen, fine-tuning only the small low-rank adapter matrices takes `< 500 MB RAM` and completes in 10–20 minutes on Apple Silicon CPU/MPS without overheating your system:
+  Because 99% of Whisper's weights remain frozen, fine-tuning only the small low-rank adapter matrices takes `< 500 MB RAM` and completes on Apple Silicon CPU/MPS without overheating your system:
   ```bash
-  # Fine-tune Whisper-tiny LoRA adapter exclusively on real human spoken Tulu
+  # Fine-tune Whisper-tiny LoRA adapter exclusively on all real human spoken Tulu recordings
   python3 -c "
   from kannada_tigalari_converter.asr.tulu_asr_trainer import TuluASRTrainer
   trainer = TuluASRTrainer()
-  trainer.train(num_samples=289, epochs=3, use_real_speech=True, allow_synthetic_fallback=False)
+  trainer.train(num_samples=0, epochs=3, use_real_speech=True, allow_synthetic_fallback=False)
   "
   # Transcribe with the lightweight Discrete 256-class Phonetic CTC backend
   python3 -m kannada_tigalari_converter.cli --transcribe datasets/subsets/real_speech_data/languageshome/langhome_009.wav --asr-backend phonetic

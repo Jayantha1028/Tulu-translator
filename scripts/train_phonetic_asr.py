@@ -3,7 +3,7 @@
 Tulu Discrete Phonetic ASR Training & Multi-Script Verification
 ==============================================================
 Trains the ultra-lightweight discrete phonetic acoustic CTC model directly
-on 289 authentic spoken Tulu recordings (< 150 MB RAM, runs in ~15-20s on Mac).
+on all authentic spoken Tulu recordings in `real_speech_manifest.csv` (< 150 MB RAM).
 Then verifies end-to-end multi-script decoding:
 Audio Waveform -> 256-Class Discrete Phonetic CTC -> Integer IDs -> Kannada & Tigalari Unicode 16.0.
 """

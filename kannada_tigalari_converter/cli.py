@@ -1002,7 +1002,7 @@ def main():
     )
     parser.add_argument(
         "--train-samples", type=int, default=50,
-        help="Number of paired speech samples to synthesize/train (default: 50)"
+        help="Number of paired speech samples to train (default: 50; 0 for all manifest recordings)"
     )
     parser.add_argument(
         "--epochs", type=int, default=3,

@@ -218,7 +218,7 @@ class TuluASRTrainer:
 
     def prepare_dataset(
         self,
-        num_samples: int = 100,
+        num_samples: Optional[int] = 100,
         val_split: float = 0.1,
         use_real_speech: bool = True,
         allow_synthetic_fallback: bool = False,
@@ -245,10 +245,15 @@ class TuluASRTrainer:
                     seed=seed,
                     min_duration_sec=0.3,
                 )
-                target_val = min(len(canonical_holdout), max(1, int(round(num_samples * val_split)))) if canonical_holdout else 0
-                target_train = max(1, num_samples - target_val)
-                train_samples = [dict(r) for r in canonical_train[:min(len(canonical_train), target_train)]]
-                val_samples = [dict(r) for r in canonical_holdout[:target_val]]
+                use_all = num_samples is None or num_samples <= 0
+                if use_all:
+                    train_samples = [dict(r) for r in canonical_train]
+                    val_samples = [dict(r) for r in canonical_holdout]
+                else:
+                    target_val = min(len(canonical_holdout), max(1, int(round(num_samples * val_split)))) if canonical_holdout else 0
+                    target_train = max(1, num_samples - target_val)
+                    train_samples = [dict(r) for r in canonical_train[:min(len(canonical_train), target_train)]]
+                    val_samples = [dict(r) for r in canonical_holdout[:target_val]]
                 if train_samples or val_samples:
                     print(
                         f"[Tulu Trainer] Partitioned real speech via canonical split: "
@@ -259,11 +264,12 @@ class TuluASRTrainer:
 
         # 2. If allow_synthetic_fallback is True and additional training samples are needed:
         #    add synthetic items ONLY to train_samples (and val_samples only if no real holdout exists).
-        target_total_train = max(1, num_samples - len(val_samples)) if use_real_speech else max(1, int(num_samples * (1.0 - val_split)))
+        effective_total = len(train_samples) + len(val_samples) if (num_samples is None or num_samples <= 0) else num_samples
+        target_total_train = max(1, effective_total - len(val_samples)) if use_real_speech else max(1, int(effective_total * (1.0 - val_split)))
         if allow_synthetic_fallback and len(train_samples) < target_total_train:
             synth_pool: List[Dict[str, Any]] = []
             from kannada_tigalari_converter.lexicon.words_dataset_1000 import WORDS_DATASET_1000
-            needed = (num_samples - len(train_samples) - len(val_samples)) if not val_samples else (target_total_train - len(train_samples))
+            needed = (effective_total - len(train_samples) - len(val_samples)) if not val_samples else (target_total_train - len(train_samples))
             for idx, item in enumerate(WORDS_DATASET_1000):
                 if len(synth_pool) >= needed:
                     break
@@ -342,7 +348,7 @@ class TuluASRTrainer:
 
     def train(
         self,
-        num_samples: int = 100,
+        num_samples: Optional[int] = 100,
         epochs: int = 3,
         batch_size: int = 4,
         learning_rate: float = 1e-3,
@@ -558,7 +564,7 @@ class TuluASRTrainer:
 
 
 def train_tulu_asr(
-    num_samples: int = 100,
+    num_samples: Optional[int] = 100,
     epochs: int = 3,
     batch_size: int = 4,
     learning_rate: float = 1e-3,

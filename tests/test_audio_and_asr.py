@@ -195,14 +195,20 @@ class TestTuluSpeechRecognizer(unittest.TestCase):
             reader = csv.DictReader(f)
             rows = list(reader)
 
-        self.assertGreaterEqual(len(rows), 280)
-        # Check samples from both LanguagesHome and BoLI Tulu collections
+        self.assertGreaterEqual(len(rows), 1200)
+        # Check samples across LanguagesHome, BoLI, Vaani, and Wikimedia Commons Tulu collections
         boli_samples = [r for r in rows if "BoLI" in r["source"]]
+        vaani_samples = [r for r in rows if "Vaani" in r["source"]]
+        commons_samples = [r for r in rows if "Wikimedia Commons" in r["source"]]
         self.assertGreaterEqual(len(boli_samples), 190)
+        self.assertGreaterEqual(len(vaani_samples), 900)
+        self.assertGreaterEqual(len(commons_samples), 25)
 
-        for r in rows[:5] + boli_samples[:5]:
+        for r in rows[:4] + boli_samples[:4] + vaani_samples[:4] + commons_samples[:4]:
             self.assertTrue(bool(r["tulu_kannada"]))
             self.assertTrue(bool(r["tulu_tigalari"]))
+            self.assertTrue(bool(r["tulu_latin"]))
+            self.assertTrue(all(ord(c) < 128 for c in r["tulu_latin"]))
             self.assertTrue(bool(r["english_translation"]))
             # Verify Tigalari Unicode 16.0 range
             self.assertTrue(any(0x11380 <= ord(c) <= 0x113FF for c in r["tulu_tigalari"]))
@@ -218,12 +224,16 @@ class TestTuluSpeechRecognizer(unittest.TestCase):
         trainer = TuluASRTrainer()
         train_ds, val_ds = trainer.prepare_dataset(num_samples=50, val_split=0.2, use_real_speech=True, allow_synthetic_fallback=False)
         self.assertGreaterEqual(len(train_ds) + len(val_ds), 50)
-        # Check that samples are from authentic collections (LanguagesHome / BoLI)
+        # Check that samples come from verified native speech collections
+        valid_sources = ("LanguagesHome", "BoLI", "Vaani", "Wikimedia Commons")
         for sample in train_ds.samples:
             self.assertTrue(os.path.isfile(sample["audio_path"]))
             self.assertTrue(bool(sample["text_kannada"]))
             self.assertTrue(bool(sample["text_romanized"]))
-            self.assertTrue(any(src in sample.get("source", "") for src in ["LanguagesHome", "BoLI"]))
+            self.assertTrue(any(src in sample.get("source", "") for src in valid_sources))
+
+        all_train_ds, all_val_ds = trainer.prepare_dataset(num_samples=0, val_split=0.1, use_real_speech=True, allow_synthetic_fallback=False)
+        self.assertGreaterEqual(len(all_train_ds) + len(all_val_ds), 1200)
 
 
 class TestPhoneticCTCModel(unittest.TestCase):
