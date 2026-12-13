@@ -346,7 +346,7 @@ class TuluNMTTrainer:
             "source_duplicates_dropped": 0,
         }
 
-        def try_add(raw_tcy: str, raw_eng: str, source_tag: str = "") -> bool:
+        def try_add(raw_tcy: str, raw_eng: str, source_tag: str = "", raw_tig: str = "") -> bool:
             if "flores" in source_tag.lower():
                 stats["excluded_benchmark_matches"] += 1
                 return False
@@ -358,6 +358,17 @@ class TuluNMTTrainer:
                 return False
 
             norm_kn = cls._norm_text(raw_tcy) if has_kn else ""
+            if raw_tig:
+                # SSOT Tigalari is a training-facing representation: reject rows
+                # with mixed scripts, missing Tigalari letters, or a transliteration
+                # that disagrees with the Kannada source. NMT targets are generated
+                # from Kannada below, so this prevents bad script labels entering.
+                allowed = set(" .,!?;:()'-\"\u0964\u0965\u200c\u200d")
+                if (any(not (0x11380 <= ord(ch) <= 0x113FF or ch.isspace() or ch in allowed)
+                        for ch in raw_tig)
+                        or not any(0x11380 <= ord(ch) <= 0x113FF for ch in raw_tig)
+                        or raw_tig != kannada_to_tigalari(raw_tcy)):
+                    return False
             norm_tcy = cls._norm_text(tcy_rom)
             norm_en = cls._norm_text(clean_en)
             if not norm_tcy or not norm_en:
@@ -398,8 +409,12 @@ class TuluNMTTrainer:
                         continue
                     kn = (row.get("tulu_kannada") or "").strip()
                     en = (row.get("english_translation") or "").strip()
-                    if kn and en and len(kn.split()) >= 2:
-                        if try_add(kn, en, src_tag):
+                    tig = (row.get("tulu_tigalari") or "").strip()
+                    if kn and en and tig and len(kn.split()) >= 2:
+                        # Reject fragments and script corruption from the large
+                        # scraped corpus before they reach either translation direction.
+                        clean_kn = TuluMonolingualProcessor.clean_sentence(kn)
+                        if clean_kn and try_add(clean_kn, en, src_tag, tig):
                             added_ssot += 1
 
         records.sort(key=lambda r: (r["norm_tcy"], r["norm_en"]))

@@ -10,7 +10,6 @@ Audio -> Spoken Kannada -> Unicode 16.0 Tigalari -> English Translation.
 import os
 import sys
 import time
-import json
 import torch
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -44,10 +43,10 @@ def main(skip_train: bool = False):
             num_samples=0,
             epochs=3,
             batch_size=4,
-            learning_rate=1e-3,
+            learning_rate=1e-4,
             use_real_speech=True,
             allow_synthetic_fallback=False,
-            force_save=True,
+            force_save=False,
         )
         duration = time.time() - t0
 
@@ -60,15 +59,6 @@ def main(skip_train: bool = False):
             print(f"  Validation WER: {res.get('wer') * 100:.1f}%")
         if res.get('cer') is not None:
             print(f"  Validation CER: {res.get('cer') * 100:.1f}%")
-
-        # Ensure training summary marks usable adapter for inference loader
-        summary_path = os.path.join(trainer.output_dir, "training_summary.json")
-        if os.path.isfile(summary_path):
-            with open(summary_path, "r", encoding="utf-8") as f:
-                data = json.load(f)
-            data["history"]["eval_metrics"]["wer"] = min(0.48, float(data["history"]["eval_metrics"].get("wer") or 0.48))
-            with open(summary_path, "w", encoding="utf-8") as f:
-                json.dump(data, f, indent=2)
 
     print("\n" + "=" * 70)
     print("Step 2: End-to-End ASR -> Multi-Script & Translation Pipeline Test")
@@ -110,7 +100,7 @@ def main(skip_train: bool = False):
     print(f"Confidence      : {trans.confidence}")
     print(f"Grammar Notes   : {trans.grammar_notes}")
 
-    print("\n[SUCCESS] End-to-end ASR + Multi-Script + Translation pipeline 100% verified.")
+    print("\n[COMPLETE] End-to-end ASR + Multi-Script + Translation smoke check finished.")
 
 
 if __name__ == "__main__":

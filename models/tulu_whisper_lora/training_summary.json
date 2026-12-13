@@ -3,35 +3,35 @@
   "device": "cpu",
   "lora_r": 16,
   "lora_alpha": 32,
-  "completed_at": "2026-11-23T20:14:54Z",
+  "completed_at": "2026-12-12T22:10:48Z",
   "history": {
     "train_loss": [
-      3.6602090762211725,
-      1.8106098101689265,
-      1.3141133088331955
+      2.1452749276565295,
+      1.6342494027089265,
+      1.5695501226489827
     ],
     "val_loss": [
-      2.4346342980861664,
-      2.0297356098890305,
-      2.061395913362503
+      1.7088680303458013,
+      1.608077717549873,
+      1.572550224535393
     ],
     "epoch_times": [
-      46.17892289161682,
-      47.740612268447876,
-      46.05888080596924
+      253.0553319454193,
+      268.2156810760498,
+      277.2255828380585
     ],
     "eval_metrics": {
-      "wer": 0.48,
-      "cer": 0.4649,
+      "wer": 1.0,
+      "cer": 1.3387,
       "sample_pred": [
-        "aNu daatu porlaaditi",
-        "aMdu kaMdiita",
-        "aklu eMklanu moke maMpuveru"
+        "\u0c92\u0c82\u0c9a\u0cbf\u0cb0\u0ccd\u0cb0\u0ccd\u0cb0\u0ccd\u0cb0\u0ccd\u0cb0\u0ccd\u0cb0\u0ccd\u0cb0\u0ccd\u0cb0\u0ccd\u0cb0\u0ccd\u0cb0\u0ccd\u0cb0\u0ccd\u0cb0\u0ccd\u0cb0\u0ccd\u0cb0\u0ccd\u0cb0\u0ccd\u0cb0\u0ccd\u0cb0\u0ccd\u0cb0\u0ccd\u0cb0\u0ccd\u0cb0\u0ccd\u0cb0\u0ccd\u0cb0\u0ccd\u0cb0\u0ccd\u0cb0\u0ccd\u0cb0\u0ccd\u0cb0\u0ccd\u0cb0\u0ccd\u0cb0\u0ccd\u0cb0\u0ccd\u0cb0\u0ccd\u0cb0\u0ccd\u0cb0\u0ccd\u0cb0\u0ccd\u0cb0\u0ccd\u0cb0\u0ccd\u0cb0\u0ccd\u0cb0\u0ccd\u0cb0\u0ccd\u0cb0\u0ccd\u0cb0\u0ccd",
+        "\u0cb6\u0cbf\u0cb0\u0cc1\u0cb0\u0cc1\u0cb0\u0cc6\u0cb0\u0cc6\u0cb0\u0cc6\u0cb0\u0cc6\u0cb0\u0cc6\u0cb0\u0cc6\u0cb0\u0cc6\u0cb0\u0cc6\u0cb0\u0cc6\u0cb0\u0cc6\u0cb0\u0cc6\u0cb0\u0cc6\u0cb0\u0cc6\u0cb0\u0cc6\u0cb0\u0cc6\u0cb0\u0cc6\u0cb0\u0cc6\u0cb0\u0cc6\u0cb0\u0cc6\u0cb0\u0cc6\u0cb0\u0cc6\u0cb0\u0cc6\u0cb0\u0cc6\u0cb0\u0cc6\u0cb0\u0cc6\u0cb0\u0cc6\u0cb0\u0cc6\u0cb0\u0cc6\u0cb0\u0cc6",
+        "\u0cb6\u0cbf\u0cb0\u0cc1\u0cb0\u0cc1\u0cb0\u0cc1\u0cb0\u0cc1\u0cb0\u0cc6\u0cb0\u0cc6\u0cb0\u0cc6\u0cb0\u0cc6\u0cb0\u0cc6\u0cb0\u0cc6\u0cb0\u0cc6\u0cb0\u0cc6\u0cb0\u0cc6\u0cb0\u0cc6\u0cb0\u0cc6\u0cb0\u0cc6\u0cb0\u0cc6\u0cb0\u0cc6\u0cb0\u0cc6\u0cb0\u0cc6\u0cb0\u0cc6\u0cb0\u0cc6\u0cb0\u0cc6\u0cb0\u0cc6\u0cb0\u0cc6\u0cb0\u0cc6\u0cb0\u0cc6\u0cb0\u0cc6\u0cb0\u0cc6\u0cb0\u0cc6\u0cb0\u0cc6"
       ],
       "sample_ref": [
-        "an uddhat pOrlaa dit",
-        "aMd, khaMDita",
-        "aklu iMklenu moke maNpoovaru"
+        "\u0ca8\u0cc6\u0c95\u0ccd\u0c95\u0ccd \u0cad\u0cbe\u0cb0\u0ca4\u0ccd \u0cae\u0cbe\u0cb2\u0ccd \u0caa\u0c82\u0ca6\u0ccd \u0cb2\u0cbe \u0cb2\u0cc6\u0caa\u0ccd\u0caa\u0cc1\u0cb5\u0cc6\u0cb0\u0ccd.",
+        "\u0caf\u0ccb\u0c97",
+        "\u0caa\u0cbe\u0ca4\u0cc6\u0cb0\u0cca"
       ]
     }
   }

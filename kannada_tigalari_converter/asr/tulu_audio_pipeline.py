@@ -421,11 +421,70 @@ def partition_real_speech_manifest(
     recordings in `real_speech_manifest.csv` (seed=42, val_split=0.1 by default).
     Both ASR trainers (Whisper LoRA, Phonetic CTC) and regression evaluation must
     use this shared partition so held-out clips never leak into training sets.
+    A manifest row is eligible only when its on-disk audio is usable and its
+    Kannada/Tigalari pair is present and consistent. Manifest duration alone is
+    not trusted because some harvested files are truncated or silent.
     """
     import csv
     import random
     from ..core.paths import ROOT_DIR
     from ..lexicon.romanization_scheme import to_canonical_roman
+    from ..core.kannada_tigalari import kannada_to_tigalari
+
+    try:
+        import soundfile as sf
+        import numpy as np
+    except ImportError:
+        sf = None
+        np = None
+
+    allowed_tig_punctuation = set(" .,!?;:()'-\"\u0964\u0965\u200c\u200d")
+
+    def has_valid_tigalari_pair(kannada: str, tigalari: str) -> bool:
+        if not kannada or not tigalari:
+            return False
+        if any(not (0x11380 <= ord(ch) <= 0x113FF or ch.isspace() or ch in allowed_tig_punctuation)
+               for ch in tigalari):
+            return False
+        return tigalari == kannada_to_tigalari(kannada)
+
+    def has_usable_audio(path: str) -> Tuple[bool, float]:
+        # Apply the same signal gate with either decoder so missing optional
+        # soundfile support cannot silently weaken training eligibility.
+        try:
+            if sf is not None:
+                audio, sample_rate = sf.read(path, dtype="float32", always_2d=True)
+                mono = audio.mean(axis=1)
+            else:
+                import wave
+                with wave.open(path, "rb") as wav:
+                    sample_rate = wav.getframerate()
+                    channels = wav.getnchannels()
+                    sample_width = wav.getsampwidth()
+                    frames = wav.getnframes()
+                    raw = wav.readframes(frames)
+                dtype_by_width = {1: np.uint8, 2: np.int16, 4: np.int32}
+                dtype = dtype_by_width.get(sample_width)
+                if dtype is None:
+                    return False, 0.0
+                mono_frames = np.frombuffer(raw, dtype=dtype).astype(np.float32)
+                if sample_width == 1:
+                    mono_frames = (mono_frames - 128.0) / 128.0
+                else:
+                    mono_frames /= float(2 ** (8 * sample_width - 1))
+                if channels > 1:
+                    mono_frames = mono_frames.reshape(-1, channels).mean(axis=1)
+                mono = mono_frames
+
+            duration = len(mono) / float(sample_rate) if sample_rate else 0.0
+            if not duration or duration < min_duration_sec or not np.isfinite(mono).all():
+                return False, duration
+            rms = float(np.sqrt(np.mean(mono * mono))) if len(mono) else 0.0
+            silence_ratio = float(np.mean(np.abs(mono) < 0.005)) if len(mono) else 1.0
+            clipping_ratio = float(np.mean(np.abs(mono) >= 0.999)) if len(mono) else 1.0
+            return rms >= 0.003 and silence_ratio <= 0.80 and clipping_ratio <= 0.01, duration
+        except (OSError, RuntimeError, ValueError, ZeroDivisionError):
+            return False, 0.0
 
     target_manifest = resolve_real_speech_manifest_path(manifest_path)
     eligible: List[Dict[str, str]] = []
@@ -439,17 +498,22 @@ def partition_real_speech_manifest(
                 continue
             full_audio = raw_audio if os.path.isabs(raw_audio) else os.path.join(ROOT_DIR, raw_audio)
             norm_audio = os.path.normpath(full_audio)
-            try:
-                dur = float(row.get("duration_sec", 0.0) or 0.0)
-            except (TypeError, ValueError):
-                dur = 0.0
-            if dur < min_duration_sec or not os.path.isfile(full_audio):
+            if not os.path.isfile(full_audio):
+                continue
+
+            audio_ok, actual_duration = has_usable_audio(full_audio)
+            if not audio_ok:
                 continue
 
             kn = (row.get("tulu_kannada") or "").strip()
             rom = (row.get("tulu_latin") or "").strip()
+            tig = (row.get("tulu_tigalari") or "").strip()
+            if not kn or len(kn) > 240 or not has_valid_tigalari_pair(kn, tig):
+                continue
             if not rom and kn:
                 rom = to_canonical_roman(kn)
+            if not rom:
+                continue
             norm_txt = " ".join((kn or rom).split()).lower()
             if norm_audio in seen_audio or (norm_txt and norm_txt in seen_texts):
                 continue
@@ -458,13 +522,12 @@ def partition_real_speech_manifest(
                 seen_texts.add(norm_txt)
 
             audio_id = (row.get("audio_id") or f"real_{idx}").strip()
-            tig = (row.get("tulu_tigalari") or "").strip()
             eligible.append({
                 "id": audio_id,
                 "audio_id": audio_id,
                 "raw_audio_path": raw_audio,
                 "audio_path": full_audio,
-                "duration_sec": str(row.get("duration_sec", "")),
+                "duration_sec": str(round(actual_duration, 3)),
                 "tulu_kannada": kn,
                 "text_kannada": kn,
                 "tulu_tigalari": tig,

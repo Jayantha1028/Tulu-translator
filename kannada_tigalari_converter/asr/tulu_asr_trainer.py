@@ -97,7 +97,9 @@ class TuluSpeechDataset(Dataset):
         item = self.samples[idx]
         audio_path = item["audio_path"]
         synth_text = item.get("text_kannada", "")
-        # Target labels are purely Canonical ASCII Romanized transcripts
+        # Whisper emits Latin text for these Tulu clips; train against the
+        # manifest's canonical Tulu romanization. The recognizer converts that
+        # output to Kannada/Tigalari after decoding.
         text = item.get("text_romanized") or synth_text
 
         # If audio does not exist, synthesize it on-the-fly
@@ -199,6 +201,16 @@ class TuluASRTrainer:
         print(f"[Tulu Trainer] Loading base model '{self.model_name}' on device '{self.device}'...")
         self.processor = WhisperProcessor.from_pretrained(self.model_name)
         self.model = WhisperForConditionalGeneration.from_pretrained(self.model_name)
+        # Multilingual Whisper targets must include the same language/task
+        # prefix that generation uses. Without this, training labels start with
+        # only <|startoftranscript|><|notimestamps|> while decoding expects
+        # <|startoftranscript|><|kn|><|transcribe|><|notimestamps|>.
+        self.processor.tokenizer.set_prefix_tokens(language="kannada", task="transcribe")
+        # Whisper has no Tulu language token. Kannada-script supervision gives
+        # it a supported multilingual decoding target for the Tulu recordings.
+        self.model.generation_config.language = "kannada"
+        self.model.generation_config.task = "transcribe"
+        self.model.generation_config.forced_decoder_ids = None
 
         # Freeze encoder and base decoder
         for param in self.model.parameters():
