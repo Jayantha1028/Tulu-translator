@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-09T21:34:31Z",
+  "generated_at": "2026-12-14T07:12:57Z",
   "seed": 42,
   "bootstrap_resamples": 1000,
   "readiness_verdict": "EXPERIMENTAL_ALPHA",
@@ -9,80 +9,80 @@
     "kn_en_holdout": "datasets/subsets/regression/kn_en_holdout_regression.csv"
   },
   "asr": {
-    "num_samples": 29,
+    "num_samples": 132,
     "models": {
       "whisper_tiny_lora": {
         "reference_script": "romanized_latin",
         "wer": {
-          "rate": 0.76,
-          "ci_95_low": 0.6436,
-          "ci_95_high": 0.8734,
-          "edits": 76,
-          "ref_units": 100,
-          "n": 29,
+          "rate": 0.9144,
+          "ci_95_low": 0.8702,
+          "ci_95_high": 0.9596,
+          "edits": 1068,
+          "ref_units": 1168,
+          "n": 132,
           "n_boot": 1000
         },
         "cer": {
-          "rate": 0.2871,
-          "ci_95_low": 0.2402,
-          "ci_95_high": 0.3328,
-          "edits": 174,
-          "ref_units": 606,
-          "n": 29,
+          "rate": 0.4219,
+          "ci_95_low": 0.359,
+          "ci_95_high": 0.4811,
+          "edits": 3149,
+          "ref_units": 7464,
+          "n": 132,
           "n_boot": 1000
         }
       },
       "phonetic_ctc_256": {
         "kannada_wer": {
-          "rate": 0.6123,
-          "ci_95_low": 0.5261,
-          "ci_95_high": 0.7029,
-          "edits": 139,
-          "ref_units": 227,
-          "n": 29,
+          "rate": 0.6959,
+          "ci_95_low": 0.6689,
+          "ci_95_high": 0.7186,
+          "edits": 1984,
+          "ref_units": 2851,
+          "n": 132,
           "n_boot": 1000
         },
         "kannada_cer": {
-          "rate": 0.3983,
-          "ci_95_low": 0.336,
-          "ci_95_high": 0.4626,
-          "edits": 192,
-          "ref_units": 482,
-          "n": 29,
+          "rate": 0.4629,
+          "ci_95_low": 0.4388,
+          "ci_95_high": 0.4855,
+          "edits": 2830,
+          "ref_units": 6113,
+          "n": 132,
           "n_boot": 1000
         },
         "romanized_wer": {
-          "rate": 0.9,
-          "ci_95_low": 0.8222,
-          "ci_95_high": 0.9796,
-          "edits": 90,
-          "ref_units": 100,
-          "n": 29,
+          "rate": 0.9478,
+          "ci_95_low": 0.925,
+          "ci_95_high": 0.9705,
+          "edits": 1107,
+          "ref_units": 1168,
+          "n": 132,
           "n_boot": 1000
         },
         "romanized_cer": {
-          "rate": 0.4472,
-          "ci_95_low": 0.3873,
-          "ci_95_high": 0.5022,
-          "edits": 271,
-          "ref_units": 606,
-          "n": 29,
+          "rate": 0.5046,
+          "ci_95_low": 0.4794,
+          "ci_95_high": 0.5268,
+          "edits": 3766,
+          "ref_units": 7464,
+          "n": 132,
           "n_boot": 1000
         }
       }
     },
     "recorded_whisper_training_eval": {
-      "wer": 0.48,
-      "cer": 0.4649,
+      "wer": 0.8984,
+      "cer": 0.3319,
       "sample_pred": [
-        "aNu daatu porlaaditi",
-        "aMdu kaMdiita",
-        "aklu eMklanu moke maMpuveru"
+        "lek baarat mOll paMdla leppver.",
+        "yoga",
+        "paaatera"
       ],
       "sample_ref": [
-        "an uddhat pOrlaa dit",
-        "aMd, khaMDita",
-        "aklu iMklenu moke maNpoovaru"
+        "nekk bhaarat maal paMd laa leppuver.",
+        "yOga",
+        "paatero"
       ]
     }
   },
@@ -93,60 +93,60 @@
         "num_samples": 232,
         "rule_fsm_baseline": {
           "tcy2en_bleu": {
-            "mean": 55.3277,
-            "ci_95_low": 50.1621,
-            "ci_95_high": 60.5803,
+            "mean": 53.9208,
+            "ci_95_low": 48.5188,
+            "ci_95_high": 59.2448,
             "n": 232,
             "n_boot": 1000
           },
           "tcy2en_chrf": {
-            "mean": 86.8909,
-            "ci_95_low": 84.1367,
-            "ci_95_high": 89.3612,
+            "mean": 86.1856,
+            "ci_95_low": 83.253,
+            "ci_95_high": 89.0099,
             "n": 232,
             "n_boot": 1000
           },
           "en2tcy_bleu": {
-            "mean": 0.05,
-            "ci_95_low": 0.0292,
-            "ci_95_high": 0.0822,
+            "mean": 0.0509,
+            "ci_95_low": 0.0297,
+            "ci_95_high": 0.0883,
             "n": 232,
             "n_boot": 1000
           },
           "en2tcy_chrf": {
-            "mean": 25.5022,
-            "ci_95_low": 21.736,
-            "ci_95_high": 29.3844,
+            "mean": 29.1679,
+            "ci_95_low": 25.0454,
+            "ci_95_high": 33.9206,
             "n": 232,
             "n_boot": 1000
           }
         },
         "neural_nmt_seq2seq": {
           "tcy2en_bleu": {
-            "mean": 0.2541,
-            "ci_95_low": 0.0258,
-            "ci_95_high": 0.6781,
+            "mean": 0.1281,
+            "ci_95_low": 0.0576,
+            "ci_95_high": 0.2135,
             "n": 232,
             "n_boot": 1000
           },
           "tcy2en_chrf": {
-            "mean": 6.2307,
-            "ci_95_low": 5.0466,
-            "ci_95_high": 7.5439,
+            "mean": 6.8354,
+            "ci_95_low": 5.4872,
+            "ci_95_high": 8.41,
             "n": 232,
             "n_boot": 1000
           },
           "en2tcy_bleu": {
-            "mean": 0.0092,
-            "ci_95_low": 0.0075,
-            "ci_95_high": 0.0111,
+            "mean": 0.017,
+            "ci_95_low": 0.0106,
+            "ci_95_high": 0.0251,
             "n": 232,
             "n_boot": 1000
           },
           "en2tcy_chrf": {
-            "mean": 8.9276,
-            "ci_95_low": 8.2553,
-            "ci_95_high": 9.6661,
+            "mean": 11.8149,
+            "ci_95_low": 10.1081,
+            "ci_95_high": 13.9412,
             "n": 232,
             "n_boot": 1000
           }
@@ -333,13 +333,13 @@
         "latin_pct": 95.90435003815823
       },
       "external_real_speech": {
-        "total": 289,
-        "kn_tigalari_exact": 289,
+        "total": 1323,
+        "kn_tigalari_exact": 1323,
         "kn_tigalari_pct": 100.0,
-        "codec_exact": 289,
+        "codec_exact": 1323,
         "codec_pct": 100.0,
-        "latin_exact": 285,
-        "latin_pct": 98.6159169550173
+        "latin_exact": 1308,
+        "latin_pct": 98.86621315192744
       }
     }
   },
