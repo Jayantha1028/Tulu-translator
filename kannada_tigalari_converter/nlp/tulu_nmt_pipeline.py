@@ -410,7 +410,7 @@ class TuluNMTTrainer:
                     kn = (row.get("tulu_kannada") or "").strip()
                     en = (row.get("english_translation") or "").strip()
                     tig = (row.get("tulu_tigalari") or "").strip()
-                    if kn and en and tig and len(kn.split()) >= 2:
+                    if kn and en and len(kn.split()) >= 2:
                         # Reject fragments and script corruption from the large
                         # scraped corpus before they reach either translation direction.
                         clean_kn = TuluMonolingualProcessor.clean_sentence(kn)

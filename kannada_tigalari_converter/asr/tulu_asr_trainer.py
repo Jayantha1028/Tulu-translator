@@ -193,38 +193,46 @@ class TuluASRTrainer:
                 return "cuda"
         return "cpu"
 
-    def setup_model(self):
-        """Loads Whisper, freezes base parameters, and injects LoRA adapters."""
+    def setup_model(self, resume: bool = False):
+        """Loads Whisper, freezes base parameters, and injects or resumes LoRA adapters."""
         if torch is None or WhisperProcessor is None or LoraConfig is None:
             raise RuntimeError("Required training packages (torch, transformers, peft) not installed.")
 
         print(f"[Tulu Trainer] Loading base model '{self.model_name}' on device '{self.device}'...")
-        self.processor = WhisperProcessor.from_pretrained(self.model_name)
-        self.model = WhisperForConditionalGeneration.from_pretrained(self.model_name)
-        # Multilingual Whisper targets must include the same language/task
-        # prefix that generation uses. Without this, training labels start with
-        # only <|startoftranscript|><|notimestamps|> while decoding expects
-        # <|startoftranscript|><|kn|><|transcribe|><|notimestamps|>.
-        self.processor.tokenizer.set_prefix_tokens(language="kannada", task="transcribe")
-        # Whisper has no Tulu language token. Kannada-script supervision gives
-        # it a supported multilingual decoding target for the Tulu recordings.
-        self.model.generation_config.language = "kannada"
+        try:
+            self.processor = WhisperProcessor.from_pretrained(self.model_name)
+            self.model = WhisperForConditionalGeneration.from_pretrained(self.model_name)
+        except Exception:
+            self.processor = WhisperProcessor.from_pretrained(self.model_name, local_files_only=True)
+            self.model = WhisperForConditionalGeneration.from_pretrained(self.model_name, local_files_only=True)
+        # Training targets are Canonical ASCII Romanized Tulu (`text_romanized`), so
+        # align both training label prefixes and generation config to ASCII Latin
+        # (`language="english"`) instead of Kannada script (`<|kn|>`).
+        self.processor.tokenizer.set_prefix_tokens(language="english", task="transcribe")
+        self.model.generation_config.language = "english"
         self.model.generation_config.task = "transcribe"
         self.model.generation_config.forced_decoder_ids = None
+        if hasattr(self.model.generation_config, "max_length"):
+            self.model.generation_config.max_length = None
 
         # Freeze encoder and base decoder
         for param in self.model.parameters():
             param.requires_grad = False
 
-        # Configure LoRA on attention query and value projection matrices
-        peft_config = LoraConfig(
-            r=self.lora_r,
-            lora_alpha=self.lora_alpha,
-            target_modules=["q_proj", "v_proj"],
-            lora_dropout=self.lora_dropout,
-            bias="none",
-        )
-        self.model = get_peft_model(self.model, peft_config)
+        adapter_cfg = os.path.join(self.output_dir, "adapter_config.json")
+        if resume and PeftModel is not None and os.path.isfile(adapter_cfg):
+            print(f"[Tulu Trainer] Resuming trainable LoRA adapter from '{self.output_dir}'...")
+            self.model = PeftModel.from_pretrained(self.model, self.output_dir, is_trainable=True)
+        else:
+            # Configure LoRA on attention query and value projection matrices
+            peft_config = LoraConfig(
+                r=self.lora_r,
+                lora_alpha=self.lora_alpha,
+                target_modules=["q_proj", "v_proj"],
+                lora_dropout=self.lora_dropout,
+                bias="none",
+            )
+            self.model = get_peft_model(self.model, peft_config)
         self.model.to(self.device)
         self.model.print_trainable_parameters()
 
@@ -368,11 +376,12 @@ class TuluASRTrainer:
         use_real_speech: bool = True,
         allow_synthetic_fallback: bool = False,
         force_save: bool = False,
+        resume: bool = False,
     ) -> Dict[str, Any]:
         """
         Executes the LoRA fine-tuning training loop.
         """
-        self.setup_model()
+        self.setup_model(resume=resume)
         train_ds, val_ds = self.prepare_dataset(
             num_samples=num_samples,
             use_real_speech=use_real_speech,
@@ -529,7 +538,8 @@ class TuluASRTrainer:
                 # Generate transcriptions with greedy search (use_cache=False for PEFT + Transformers 5.x compatibility)
                 predicted_ids = self.model.generate(
                     input_features,
-                    max_new_tokens=128,
+                    max_new_tokens=256,
+                    no_repeat_ngram_size=3,
                     use_cache=False,
                 )
                 pred_texts = self.processor.batch_decode(predicted_ids, skip_special_tokens=True)
@@ -541,8 +551,14 @@ class TuluASRTrainer:
                 predictions.extend([p.strip() for p in pred_texts])
                 references.extend([r.strip() for r in ref_texts])
 
-        wer = jiwer.wer(references, predictions) if jiwer and len(references) > 0 else None
-        cer = jiwer.cer(references, predictions) if jiwer and len(references) > 0 else None
+        import re
+        def _norm_eval(s: str) -> str:
+            return " ".join(re.sub(r"[^\w\s]", "", (s or "").lower()).split())
+
+        norm_preds = [_norm_eval(p) or "<empty>" for p in predictions]
+        norm_refs = [_norm_eval(r) or "<empty>" for r in references]
+        wer = jiwer.wer(norm_refs, norm_preds) if jiwer and len(norm_refs) > 0 else None
+        cer = jiwer.cer(norm_refs, norm_preds) if jiwer and len(norm_refs) > 0 else None
         return {
             "wer": round(float(wer), 4) if wer is not None else None,
             "cer": round(float(cer), 4) if cer is not None else None,
@@ -585,6 +601,7 @@ def train_tulu_asr(
     use_real_speech: bool = True,
     allow_synthetic_fallback: bool = False,
     force_save: bool = True,
+    resume: bool = False,
 ) -> Dict[str, Any]:
     """Convenience functional interface for CLI and scripts."""
     trainer = TuluASRTrainer(output_dir=output_dir, low_power=low_power)
@@ -596,6 +613,7 @@ def train_tulu_asr(
         use_real_speech=use_real_speech,
         allow_synthetic_fallback=allow_synthetic_fallback,
         force_save=force_save,
+        resume=resume,
     )
 
 
@@ -608,6 +626,7 @@ if __name__ == "__main__":
     parser.add_argument("--lr", type=float, default=1e-3, help="Learning rate (default: 0.001)")
     parser.add_argument("--output", type=str, default=None, help="Output directory for saved LoRA adapter")
     parser.add_argument("--low-power", action="store_true", default=True, help="Limit threads and release GPU buffers to minimize heat (default: True)")
+    parser.add_argument("--resume", action="store_true", help="Resume training from existing LoRA adapter in output directory")
     args = parser.parse_args()
 
     train_tulu_asr(
@@ -617,4 +636,5 @@ if __name__ == "__main__":
         learning_rate=args.lr,
         output_dir=args.output,
         low_power=args.low_power,
+        resume=args.resume,
     )

@@ -1,14 +1,14 @@
 {
-  "epochs": 70,
-  "duration_sec": 581.11,
-  "initial_train_loss": 5.2535,
-  "final_train_loss": 0.4486,
-  "final_val_loss": 2.8298,
-  "best_val_loss": 2.3263,
-  "best_val_ser": 0.5123,
-  "best_val_wer": 0.85,
+  "epochs": 60,
+  "duration_sec": 3781.46,
+  "initial_train_loss": 3.6664,
+  "final_train_loss": 1.8248,
+  "final_val_loss": 2.0987,
+  "best_val_loss": 2.0942,
+  "best_val_ser": 0.5606,
+  "best_val_wer": 0.9622,
   "device": "mps",
-  "num_samples": 287,
+  "num_samples": 1309,
   "model_architecture": "Residual 1D-CNN + LayerNorm + 3-Layer BiGRU + CTC + SpecAugment (256 classes)",
   "output_dir": "models/tulu_phonetic_ctc"
 }

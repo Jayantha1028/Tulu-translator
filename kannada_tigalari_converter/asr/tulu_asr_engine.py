@@ -353,9 +353,9 @@ class TuluSpeechRecognizer:
 
                 gen_kwargs = dict(
                     input_features=input_features,
-                    language="kannada",
+                    language="english",
                     task="transcribe",
-                    max_new_tokens=64,
+                    max_new_tokens=96,
                     return_dict_in_generate=True,
                     output_scores=True,
                 )

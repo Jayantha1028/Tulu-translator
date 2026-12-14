@@ -21,7 +21,7 @@ from kannada_tigalari_converter.asr.tulu_asr_engine import TuluSpeechRecognizer
 from kannada_tigalari_converter.nlp.sentence_translator import FullSentenceTranslator
 
 
-def main(skip_train: bool = False):
+def main(skip_train: bool = False, resume: bool = False):
     if not skip_train:
         print("=" * 70)
         print("Step 1: Fine-Tuning Whisper-LoRA on Authentic Spoken Tulu Audio")
@@ -41,12 +41,13 @@ def main(skip_train: bool = False):
         t0 = time.time()
         res = trainer.train(
             num_samples=0,
-            epochs=3,
+            epochs=5,
             batch_size=4,
-            learning_rate=1e-4,
+            learning_rate=3e-4,
             use_real_speech=True,
             allow_synthetic_fallback=False,
             force_save=False,
+            resume=resume,
         )
         duration = time.time() - t0
 
@@ -105,4 +106,5 @@ def main(skip_train: bool = False):
 
 if __name__ == "__main__":
     skip = "--skip-train" in sys.argv
-    main(skip_train=skip)
+    resume_flag = "--resume" in sys.argv
+    main(skip_train=skip, resume=resume_flag)
