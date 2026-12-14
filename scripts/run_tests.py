@@ -7,10 +7,11 @@ import os
 import sys
 import unittest
 
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SRC_DIR = os.path.join(BASE_DIR, "src")
 TESTS_DIR = os.path.join(BASE_DIR, "tests")
 
-for p in (BASE_DIR, os.path.join(BASE_DIR, "kannada_tigalari_converter")):
+for p in (SRC_DIR, os.path.join(SRC_DIR, "kannada_tigalari_converter")):
     if p not in sys.path:
         sys.path.insert(0, p)
 

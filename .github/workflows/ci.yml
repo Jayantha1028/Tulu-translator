@@ -52,7 +52,7 @@ jobs:
 
     - name: Run Discovered Unit & ML/OCR Regression Suite
       run: |
-        python run_tests.py --fail-on-skip
+        python scripts/run_tests.py --fail-on-skip
 
     - name: Verify ML Runtime & Offline Neural Checkpoints
       run: |

@@ -228,7 +228,7 @@ class TestTuluPhoneticCodec(unittest.TestCase):
 
         font_path = os.path.join(
             os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-            "web", "fonts", "Mallige_Unicode_v2.ttf",
+            "src", "web", "fonts", "Mallige_Unicode_v2.ttf",
         )
         if os.path.isfile(font_path):
             try:

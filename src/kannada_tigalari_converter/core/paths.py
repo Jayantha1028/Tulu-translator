@@ -9,13 +9,14 @@ import os
 
 CORE_DIR: str = os.path.dirname(os.path.abspath(__file__))
 PACKAGE_DIR: str = os.path.dirname(CORE_DIR)
-ROOT_DIR: str = os.path.dirname(PACKAGE_DIR)
+SRC_DIR: str = os.path.dirname(PACKAGE_DIR)
+ROOT_DIR: str = os.path.dirname(SRC_DIR)
 
 DATASETS_DIR: str = os.path.join(ROOT_DIR, "datasets")
 SUBSETS_DIR: str = os.path.join(DATASETS_DIR, "subsets")
 MODELS_DIR: str = os.path.join(ROOT_DIR, "models")
 DOWNLOADS_DIR: str = os.path.join(ROOT_DIR, "downloads")
-WEB_DIR: str = os.path.join(ROOT_DIR, "web")
+WEB_DIR: str = os.path.join(SRC_DIR, "web")
 
 
 def resolve_dataset_path(filename: str, prefer_subsets: bool = False) -> str:

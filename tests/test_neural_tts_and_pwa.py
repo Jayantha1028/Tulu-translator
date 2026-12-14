@@ -72,10 +72,10 @@ class TestNeuralTuluTranslator(unittest.TestCase):
 class TestPWAAssets(unittest.TestCase):
     def test_manifest_and_sw_exist(self):
         base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        manifest_path = os.path.join(base_dir, "web", "manifest.json")
-        sw_path = os.path.join(base_dir, "web", "sw.js")
-        icon192 = os.path.join(base_dir, "web", "icons", "icon-192.png")
-        icon512 = os.path.join(base_dir, "web", "icons", "icon-512.png")
+        manifest_path = os.path.join(base_dir, "src", "web", "manifest.json")
+        sw_path = os.path.join(base_dir, "src", "web", "sw.js")
+        icon192 = os.path.join(base_dir, "src", "web", "icons", "icon-192.png")
+        icon512 = os.path.join(base_dir, "src", "web", "icons", "icon-512.png")
 
         self.assertTrue(os.path.exists(manifest_path), "manifest.json missing")
         self.assertTrue(os.path.exists(sw_path), "sw.js missing")

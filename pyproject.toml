@@ -62,6 +62,7 @@ Issues = "https://github.com/Jayantha1028/Tulu-translator/issues"
 tulu-translit = "kannada_tigalari_converter.cli:main"
 
 [tool.setuptools.packages.find]
+where = ["src"]
 include = ["kannada_tigalari_converter*"]
 exclude = ["tests*", "web*", "datasets*"]
 
