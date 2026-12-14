@@ -214,7 +214,7 @@ def build_regression_sets(force: bool = False, seed: int = 42) -> Dict[str, str]
         from .lexicon.romanization_scheme import to_canonical_roman
         from .nlp.tulu_nmt_pipeline import FLORES_TULU_BENCHMARK_SAMPLES, TuluNMTTrainer
 
-        splits = TuluNMTTrainer.create_splits(max_ssot_samples=1500, seed=seed)
+        splits = TuluNMTTrainer.create_splits(max_ssot_samples=None, seed=seed)
         fieldnames = ["sample_id", "split_name", "tcy_kannada", "tcy_romanized", "eng_reference"]
         with open(nmt_path, "w", encoding="utf-8", newline="") as f:
             writer = csv.DictWriter(f, fieldnames=fieldnames)

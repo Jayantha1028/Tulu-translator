@@ -57,7 +57,7 @@ class TestModelValidationAndRegression(unittest.TestCase):
         self.assertTrue(os.path.isfile(paths["nmt_holdout"]))
         self.assertTrue(os.path.isfile(paths["kn_en_holdout"]))
 
-        splits = TuluNMTTrainer.create_splits(max_ssot_samples=1500, seed=42)
+        splits = TuluNMTTrainer.create_splits(max_ssot_samples=None, seed=42)
         train_tcy = {r["norm_tcy"] for r in splits["train_records"]}
         val_tcy = {r["norm_tcy"] for r in splits["val_records"]}
         train_en = {r["norm_en"] for r in splits["train_records"]}

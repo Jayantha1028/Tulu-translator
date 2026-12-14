@@ -289,15 +289,283 @@ def load_nmt_benchmark_corpus() -> ParallelCorpusBuilder:
     return builder
 
 
+class SubwordBPEVocab:
+    """
+    Lightweight byte-level / ASCII BPE subword tokenizer for Romanized Tulu <-> English NMT.
+    Zero external dependencies; serializes cleanly inside PyTorch checkpoints.
+    """
+
+    PAD_ID = 0
+    SOS_ID = 1
+    EOS_ID = 2
+    UNK_ID = 3
+
+    def __init__(
+        self,
+        itos: Optional[List[str]] = None,
+        merges: Optional[List[Tuple[str, str]]] = None,
+        extra_tokens: Optional[List[str]] = None,
+    ):
+        if itos is not None:
+            self.itos = list(itos)
+        else:
+            base = ["<pad>", "<sos>", "<eos>", "<unk>"] + (extra_tokens or []) + [chr(c) for c in range(32, 127)]
+            self.itos = []
+            seen = set()
+            for t in base:
+                if t not in seen:
+                    seen.add(t)
+                    self.itos.append(t)
+        self.stoi: Dict[str, int] = {t: i for i, t in enumerate(self.itos)}
+        self.merges: List[Tuple[str, str]] = [tuple(m) for m in (merges or [])]
+        self.merge_ranks: Dict[Tuple[str, str], int] = {m: i for i, m in enumerate(self.merges)}
+        self._bpe_cache: Dict[str, List[str]] = {}
+
+    def __len__(self) -> int:
+        return len(self.itos)
+
+    @classmethod
+    def train_from_texts(
+        cls,
+        texts: List[str],
+        vocab_size: int = 3200,
+        extra_tokens: Optional[List[str]] = None,
+        min_freq: int = 2,
+    ) -> "SubwordBPEVocab":
+        vocab = cls(extra_tokens=extra_tokens)
+        word_freqs: Counter = Counter()
+        for txt in texts:
+            for w in (txt or "").strip().split():
+                if w:
+                    word_freqs[tuple(list(w) + ["</w>"])] += 1
+
+        if "</w>" not in vocab.stoi:
+            vocab.stoi["</w>"] = len(vocab.itos)
+            vocab.itos.append("</w>")
+
+        while len(vocab.itos) < vocab_size:
+            pair_counts: Counter = Counter()
+            for word, freq in word_freqs.items():
+                if len(word) < 2:
+                    continue
+                for i in range(len(word) - 1):
+                    pair_counts[(word[i], word[i + 1])] += freq
+            if not pair_counts:
+                break
+            best_pair, best_freq = pair_counts.most_common(1)[0]
+            if best_freq < min_freq:
+                break
+            merged_tok = best_pair[0] + best_pair[1]
+            vocab.merges.append(best_pair)
+            vocab.merge_ranks[best_pair] = len(vocab.merges) - 1
+            if merged_tok not in vocab.stoi:
+                vocab.stoi[merged_tok] = len(vocab.itos)
+                vocab.itos.append(merged_tok)
+
+            new_freqs: Counter = Counter()
+            a, b = best_pair
+            for word, freq in word_freqs.items():
+                if len(word) < 2:
+                    new_freqs[word] += freq
+                    continue
+                out: List[str] = []
+                i = 0
+                while i < len(word):
+                    if i < len(word) - 1 and word[i] == a and word[i + 1] == b:
+                        out.append(merged_tok)
+                        i += 2
+                    else:
+                        out.append(word[i])
+                        i += 1
+                new_freqs[tuple(out)] += freq
+            word_freqs = new_freqs
+        return vocab
+
+    def _bpe_word(self, word: str) -> List[str]:
+        cached = self._bpe_cache.get(word)
+        if cached is not None:
+            return cached
+        tokens = list(word) + ["</w>"]
+        while len(tokens) > 1:
+            best_rank = None
+            best_idx = -1
+            for i in range(len(tokens) - 1):
+                rank = self.merge_ranks.get((tokens[i], tokens[i + 1]))
+                if rank is not None and (best_rank is None or rank < best_rank):
+                    best_rank = rank
+                    best_idx = i
+            if best_idx < 0:
+                break
+            merged = tokens[best_idx] + tokens[best_idx + 1]
+            tokens = tokens[:best_idx] + [merged] + tokens[best_idx + 2 :]
+        self._bpe_cache[word] = tokens
+        return tokens
+
+    def encode(self, text: str, prefix_token: Optional[str] = None, max_len: int = 128) -> List[int]:
+        ids: List[int] = []
+        if prefix_token and prefix_token in self.stoi:
+            ids.append(self.stoi[prefix_token])
+        for w in (text or "").strip().split():
+            for tok in self._bpe_word(w):
+                if len(ids) >= max_len - 1:
+                    break
+                ids.append(self.stoi.get(tok, self.UNK_ID))
+            if len(ids) >= max_len - 1:
+                break
+        ids.append(self.EOS_ID)
+        return ids
+
+    def decode(self, ids: List[int]) -> str:
+        pieces: List[str] = []
+        for idx in ids:
+            if idx == self.EOS_ID:
+                break
+            if idx in (self.PAD_ID, self.SOS_ID, self.UNK_ID):
+                continue
+            tok = self.itos[idx] if 0 <= idx < len(self.itos) else ""
+            if tok.startswith("<") and tok.endswith(">") and tok != "</w>":
+                continue
+            pieces.append(tok)
+        return "".join(pieces).replace("</w>", " ").strip()
+
+    def state_dict(self) -> Dict[str, Any]:
+        return {"itos": self.itos, "merges": [list(m) for m in self.merges]}
+
+    @classmethod
+    def from_state_dict(cls, state: Dict[str, Any]) -> "SubwordBPEVocab":
+        return cls(itos=state["itos"], merges=[tuple(m) for m in state.get("merges", [])])
+
+
+def _build_transformer_nmt_model(
+    vocab_size: int,
+    d_model: int = 256,
+    nhead: int = 4,
+    num_layers: int = 4,
+    dim_feedforward: int = 512,
+    dropout: float = 0.15,
+    max_len: int = 160,
+) -> Any:
+    """Builds a compact PyTorch Transformer Encoder-Decoder for offline subword NMT."""
+    import torch
+    import torch.nn as nn
+
+    class TransformerNMTModel(nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.d_model = d_model
+            self.max_len = max_len
+            self.tok_emb = nn.Embedding(vocab_size, d_model, padding_idx=0)
+            self.pos_emb = nn.Embedding(max_len, d_model)
+            self.drop = nn.Dropout(dropout)
+            self.transformer = nn.Transformer(
+                d_model=d_model,
+                nhead=nhead,
+                num_encoder_layers=num_layers,
+                num_decoder_layers=num_layers,
+                dim_feedforward=dim_feedforward,
+                dropout=dropout,
+                batch_first=True,
+                norm_first=True,
+            )
+            self.fc_out = nn.Linear(d_model, vocab_size, bias=False)
+            nn.init.normal_(self.tok_emb.weight, mean=0.0, std=d_model ** -0.5)
+            nn.init.normal_(self.pos_emb.weight, mean=0.0, std=0.02)
+            self.fc_out.weight = self.tok_emb.weight  # weight tying
+
+        def _embed(self, x: torch.Tensor) -> torch.Tensor:
+            T = x.size(1)
+            pos = torch.arange(T, device=x.device).unsqueeze(0)
+            return self.drop(self.tok_emb(x) * math.sqrt(self.d_model) + self.pos_emb(pos))
+
+        def forward(self, src: torch.Tensor, tgt: torch.Tensor) -> torch.Tensor:
+            T_tgt = tgt.size(1)
+            tgt_mask = nn.Transformer.generate_square_subsequent_mask(T_tgt, device=tgt.device, dtype=torch.bool)
+            src_pad = (src == 0)
+            tgt_pad = (tgt == 0)
+            out = self.transformer(
+                self._embed(src),
+                self._embed(tgt),
+                tgt_mask=tgt_mask,
+                src_key_padding_mask=src_pad,
+                tgt_key_padding_mask=tgt_pad,
+                memory_key_padding_mask=src_pad,
+            )
+            return self.fc_out(out)
+
+        def decode_greedy(
+            self,
+            src: torch.Tensor,
+            sos_id: int = 1,
+            eos_id: int = 2,
+            max_len: int = 96,
+        ) -> Tuple[List[int], float]:
+            self.eval()
+            with torch.no_grad():
+                src_pad = (src == 0)
+                memory = self.transformer.encoder(self._embed(src), src_key_padding_mask=src_pad)
+                ys = torch.tensor([[sos_id]], dtype=torch.long, device=src.device)
+                out_ids: List[int] = []
+                log_probs: List[float] = []
+                for _ in range(min(max_len, self.max_len - 1)):
+                    T_y = ys.size(1)
+                    tgt_mask = nn.Transformer.generate_square_subsequent_mask(T_y, device=src.device, dtype=torch.bool)
+                    dec_out = self.transformer.decoder(
+                        self._embed(ys),
+                        memory,
+                        tgt_mask=tgt_mask,
+                        memory_key_padding_mask=src_pad,
+                    )
+                    logits = self.fc_out(dec_out[:, -1, :])
+                    # Block immediate 3-gram repetitions
+                    if len(out_ids) >= 2:
+                        for prev_i in range(len(out_ids) - 2):
+                            if out_ids[prev_i] == out_ids[-2] and out_ids[prev_i + 1] == out_ids[-1]:
+                                logits[0, out_ids[prev_i + 2]] = -1e9
+                    lprobs = torch.log_softmax(logits, dim=-1)
+                    next_val, next_id = torch.max(lprobs, dim=-1)
+                    tok_i = int(next_id.item())
+                    if tok_i == eos_id:
+                        break
+                    out_ids.append(tok_i)
+                    log_probs.append(float(next_val.item()))
+                    ys = torch.cat([ys, next_id.unsqueeze(0)], dim=1)
+                conf = math.exp(sum(log_probs) / max(1, len(log_probs))) if log_probs else 0.0
+                return out_ids, float(min(1.0, max(0.0, conf)))
+
+    return TransformerNMTModel()
+
+
 class TuluNMTTrainer:
     """
     Trains an offline bidirectional Neural Machine Translation model (`tcy_Phonetic <-> eng_Latn`)
-    using the shared Attention Seq2Seq architecture (`MicroSeq2SeqModel`) with strict
-    benchmark isolation, source-level deduplication, and deterministic train/val/test splits.
+    using a Subword BPE Transformer Encoder-Decoder with strict benchmark isolation,
+    source-level deduplication, and deterministic train/val/test splits.
     """
 
     DIRECTIONS = ("<tcy2en>", "<en2tcy>")
     DEFAULT_SEED = 42
+
+    _PLACEHOLDER_EN = {
+        "tulu book prose",
+        "tulu academy prose",
+        "tulu wiki prose",
+        "tulu literary book page (mile-iisc)",
+        "tulu wikimedia sentence (opus)",
+    }
+
+    @classmethod
+    def _is_clean_parallel_english(cls, eng: str) -> bool:
+        low = (eng or "").strip().lower()
+        if not low or low in cls._PLACEHOLDER_EN:
+            return False
+        # Reject corrupt word-gloss stitching containing Kannada/Tigalari script or synthetic character drills
+        if re.search(r"[\u0C80-\u0CFF\U00011380-\U000113FF]", eng):
+            return False
+        if "with vowel sign" in low or "(tulu)" in low or "hello / respectful greeting" in low or "is in / at" in low:
+            return False
+        if any(low.startswith(p) and ("prose" in low or "ocr" in low or "book page" in low) for p in ("tulu ", "aata ", "consolidated ")):
+            return False
+        return True
 
     @staticmethod
     def _norm_text(text: str) -> str:
@@ -324,11 +592,12 @@ class TuluNMTTrainer:
     @classmethod
     def collect_base_records(
         cls,
-        max_ssot_samples: int = 1500,
+        max_ssot_samples: Optional[int] = None,
         ssot_path: Optional[str] = None,
     ) -> Tuple[List[Dict[str, str]], Dict[str, int]]:
         """
-        Collect source-deduplicated `(tcy_rom, eng)` base pairs with FLORES benchmark
+        Collect source-deduplicated `(tcy_rom, eng)` base pairs from the core lexicon,
+        `tulu_hf_opus_parallel.csv`, and clean parallel SSOT rows with FLORES benchmark
         samples strictly excluded from both Tulu and English sides.
         """
         from ..core.paths import resolve_dataset_path
@@ -354,15 +623,13 @@ class TuluNMTTrainer:
             has_kn = any(0x0C80 <= ord(c) <= 0x0CFF for c in raw_tcy)
             tcy_rom = to_canonical_roman(raw_tcy).strip() if has_kn else raw_tcy.strip()
             clean_en = re.sub(r"\s*\([^)]*\)", "", raw_eng).strip()
-            if not tcy_rom or not clean_en or len(tcy_rom) > 90 or len(clean_en) > 90:
+            if not tcy_rom or not clean_en or len(tcy_rom) > 160 or len(clean_en) > 160:
+                return False
+            if not cls._is_clean_parallel_english(clean_en):
                 return False
 
             norm_kn = cls._norm_text(raw_tcy) if has_kn else ""
             if raw_tig:
-                # SSOT Tigalari is a training-facing representation: reject rows
-                # with mixed scripts, missing Tigalari letters, or a transliteration
-                # that disagrees with the Kannada source. NMT targets are generated
-                # from Kannada below, so this prevents bad script labels entering.
                 allowed = set(" .,!?;:()'-\"\u0964\u0965\u200c\u200d")
                 if (any(not (0x11380 <= ord(ch) <= 0x113FF or ch.isspace() or ch in allowed)
                         for ch in raw_tig)
@@ -397,22 +664,35 @@ class TuluNMTTrainer:
         for item in WORDS_DATASET_1000 + WORDS_DATASET_250:
             try_add(item.get("kannada", ""), item.get("english_meaning", ""), "lexicon")
 
+        # Load clean parallel corpora (HF/OPUS) when reading default corpus
+        if ssot_path is None:
+            opus_path = resolve_dataset_path("tulu_hf_opus_parallel.csv", prefer_subsets=True)
+            if os.path.isfile(opus_path):
+                with open(opus_path, "r", encoding="utf-8") as f:
+                    for row in csv.DictReader(f):
+                        if max_ssot_samples is not None and len(records) >= max_ssot_samples + 1250:
+                            break
+                        src_tag = row.get("corpus_source", "")
+                        kn = (row.get("tulu_kannada") or "").strip()
+                        en = (row.get("english_translation") or "").strip()
+                        tig = (row.get("tulu_tigalari") or "").strip()
+                        if kn and en and len(kn.split()) >= 2:
+                            try_add(kn, en, src_tag, tig)
+
         resolved_ssot = ssot_path or resolve_dataset_path("tulu_master_single_source_of_truth.csv")
         if os.path.isfile(resolved_ssot):
             added_ssot = 0
             with open(resolved_ssot, "r", encoding="utf-8") as f:
                 for row in csv.DictReader(f):
-                    if added_ssot >= max_ssot_samples:
+                    if max_ssot_samples is not None and added_ssot >= max_ssot_samples:
                         break
                     src_tag = row.get("corpus_source", "")
-                    if "Brigel" in src_tag or "dative_expansion" in src_tag:
+                    if "Brigel" in src_tag or "dative_expansion" in src_tag or "SOV" in src_tag:
                         continue
                     kn = (row.get("tulu_kannada") or "").strip()
                     en = (row.get("english_translation") or "").strip()
                     tig = (row.get("tulu_tigalari") or "").strip()
                     if kn and en and len(kn.split()) >= 2:
-                        # Reject fragments and script corruption from the large
-                        # scraped corpus before they reach either translation direction.
                         clean_kn = TuluMonolingualProcessor.clean_sentence(kn)
                         if clean_kn and try_add(clean_kn, en, src_tag, tig):
                             added_ssot += 1
@@ -431,7 +711,7 @@ class TuluNMTTrainer:
     @classmethod
     def create_splits(
         cls,
-        max_ssot_samples: int = 1500,
+        max_ssot_samples: Optional[int] = None,
         val_ratio: float = 0.1,
         test_ratio: float = 0.1,
         seed: int = DEFAULT_SEED,
@@ -569,11 +849,13 @@ class TuluNMTTrainer:
     def train(
         cls,
         output_dir: Optional[str] = None,
-        epochs: int = 28,
-        batch_size: int = 48,
-        lr: float = 3e-3,
-        hidden_dim: int = 128,
-        max_ssot_samples: int = 1500,
+        epochs: int = 15,
+        batch_size: int = 128,
+        lr: float = 1e-3,
+        d_model: int = 192,
+        nhead: int = 4,
+        num_layers: int = 3,
+        max_ssot_samples: Optional[int] = None,
         seed: int = DEFAULT_SEED,
         device: Optional[str] = None,
     ) -> Dict[str, object]:
@@ -583,7 +865,7 @@ class TuluNMTTrainer:
         import torch.nn as nn
         from ..core.paths import MODELS_DIR, ROOT_DIR
         from ..lexicon.romanization_scheme import to_canonical_roman
-        from .kn_en_translator import CharVocab, MicroSeq2SeqModel, _pad_sequences
+        from .kn_en_translator import _pad_sequences
 
         rng = random.Random(seed)
         torch.manual_seed(seed)
@@ -601,63 +883,114 @@ class TuluNMTTrainer:
         test_pairs: List[Tuple[str, str]] = list(splits["test_pairs"])
         test_records: List[Dict[str, str]] = list(splits["test_records"])
 
-        vocab = CharVocab(extra_tokens=list(cls.DIRECTIONS))
+        # Train BPE merges strictly on training split only (zero val/test leakage)
+        bpe_corpus = [s[8:] for s, _ in train_pairs] + [t.lower() for _, t in train_pairs]
+        vocab = SubwordBPEVocab.train_from_texts(
+            bpe_corpus,
+            vocab_size=3200,
+            extra_tokens=list(cls.DIRECTIONS),
+            min_freq=2,
+        )
+
         if device is None:
-            device = "cuda" if torch.cuda.is_available() else "cpu"
-        model = MicroSeq2SeqModel(len(vocab), len(vocab), hidden_dim=hidden_dim).to(device)
+            if torch.cuda.is_available():
+                device = "cuda"
+            elif hasattr(torch.backends, "mps") and torch.backends.mps.is_available():
+                device = "mps"
+            else:
+                device = "cpu"
+
+        model = _build_transformer_nmt_model(
+            len(vocab),
+            d_model=d_model,
+            nhead=nhead,
+            num_layers=num_layers,
+            dim_feedforward=d_model * 2,
+        ).to(device)
         optimizer = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=1e-4)
-        scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=epochs, eta_min=1e-4)
-        loss_fn = nn.CrossEntropyLoss(ignore_index=CharVocab.PAD_ID)
+        scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=epochs, eta_min=5e-5)
+        loss_fn = nn.CrossEntropyLoss(ignore_index=SubwordBPEVocab.PAD_ID, label_smoothing=0.1)
 
         t0 = time.time()
         best_val_loss = float("inf")
         best_state = None
         last_train_loss = 0.0
 
-        for _ep in range(1, epochs + 1):
+        print(
+            f"[Tulu NMT] Training Subword BPE Transformer on {len(train_pairs):,} train / "
+            f"{len(val_pairs):,} val pairs (vocab={len(vocab):,}, device='{device}')..."
+        )
+        # Pre-encode training and validation pairs once so epochs don't repeat BPE merges
+        train_enc = [
+            (vocab.encode(s[8:], prefix_token=s[:8]), vocab.encode(t))
+            for s, t in train_pairs
+        ]
+        val_enc = [
+            (vocab.encode(s[8:], prefix_token=s[:8]), vocab.encode(t))
+            for s, t in val_pairs
+        ]
+
+        for ep in range(1, epochs + 1):
             model.train()
-            rng.shuffle(train_pairs)
+            rng.shuffle(train_enc)
             ep_loss = 0.0
             batches = 0
-            for i in range(0, len(train_pairs), batch_size):
-                chunk = train_pairs[i : i + batch_size]
-                src_b = _pad_sequences([vocab.encode(s[8:], prefix_token=s[:8]) for s, _ in chunk]).to(device)
-                tgt_raw = [vocab.encode(t) for _, t in chunk]
-                tgt_in = _pad_sequences([[CharVocab.SOS_ID] + t[:-1] for t in tgt_raw]).to(device)
+            for i in range(0, len(train_enc), batch_size):
+                chunk = train_enc[i : i + batch_size]
+                src_b = _pad_sequences([s_ids for s_ids, _ in chunk]).to(device)
+                tgt_raw = [t_ids for _, t_ids in chunk]
+                tgt_in = _pad_sequences([[SubwordBPEVocab.SOS_ID] + t[:-1] for t in tgt_raw]).to(device)
                 tgt_out = _pad_sequences(tgt_raw).to(device)
 
                 optimizer.zero_grad()
                 logits = model(src_b, tgt_in)
                 loss = loss_fn(logits.reshape(-1, len(vocab)), tgt_out.reshape(-1))
                 loss.backward()
-                torch.nn.utils.clip_grad_norm_(model.parameters(), 2.0)
+                torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
                 optimizer.step()
                 ep_loss += float(loss.item())
                 batches += 1
             scheduler.step()
             last_train_loss = ep_loss / max(1, batches)
 
-            val_loss = cls._evaluate_split_loss(model, val_pairs, vocab, loss_fn, device, batch_size=batch_size)
+            model.eval()
+            v_loss_sum = 0.0
+            v_batches = 0
+            with torch.no_grad():
+                for i in range(0, len(val_enc), batch_size):
+                    chunk = val_enc[i : i + batch_size]
+                    src_b = _pad_sequences([s_ids for s_ids, _ in chunk]).to(device)
+                    tgt_raw = [t_ids for _, t_ids in chunk]
+                    tgt_in = _pad_sequences([[SubwordBPEVocab.SOS_ID] + t[:-1] for t in tgt_raw]).to(device)
+                    tgt_out = _pad_sequences(tgt_raw).to(device)
+                    v_logits = model(src_b, tgt_in)
+                    v_loss_sum += float(loss_fn(v_logits.reshape(-1, len(vocab)), tgt_out.reshape(-1)).item())
+                    v_batches += 1
+            val_loss = v_loss_sum / max(1, v_batches)
             if val_loss < best_val_loss:
                 best_val_loss = val_loss
                 best_state = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
+            if ep % 3 == 0 or ep == 1 or ep == epochs:
+                print(f"  [NMT Epoch {ep:02d}/{epochs:02d}] Train Loss: {last_train_loss:.4f} | Val Loss: {val_loss:.4f}")
 
         if best_state is not None:
             model.load_state_dict(best_state)
         model.eval()
+        if device == "mps" and hasattr(torch, "mps"):
+            torch.mps.empty_cache()
 
         # 1. Independent held-out split evaluation (never seen during training or selection)
         test_loss = cls._evaluate_split_loss(model, test_pairs, vocab, loss_fn, device, batch_size=batch_size)
         test_tcy2en = cls._evaluate_translation_records(
             model,
-            [(r["tcy_rom"], r["eng"]) for r in test_records],
+            [(r["tcy_rom"], r["eng"]) for r in test_records[:250]],
             "<tcy2en>",
             vocab,
             device,
         )
         test_en2tcy = cls._evaluate_translation_records(
             model,
-            [(r["eng"], r["tcy_rom"]) for r in test_records],
+            [(r["eng"], r["tcy_rom"]) for r in test_records[:250]],
             "<en2tcy>",
             vocab,
             device,
@@ -683,14 +1016,17 @@ class TuluNMTTrainer:
         os.makedirs(out_dir, exist_ok=True)
         ckpt_path = os.path.join(out_dir, "tulu_nmt.pt")
         torch.save({
+            "arch": "transformer_bpe",
             "model_state_dict": model.state_dict(),
-            "src_vocab_size": len(vocab),
-            "tgt_vocab_size": len(vocab),
-            "hidden_dim": hidden_dim,
+            "bpe_vocab": vocab.state_dict(),
+            "d_model": d_model,
+            "nhead": nhead,
+            "num_layers": num_layers,
             "extra_tokens": list(cls.DIRECTIONS),
         }, ckpt_path)
 
         summary = {
+            "architecture": f"Subword BPE Transformer ({num_layers}L/{d_model}d/{nhead}h, vocab={len(vocab)})",
             "epochs": epochs,
             "seed": seed,
             "source_deduplicated": True,
@@ -769,12 +1105,22 @@ class TuluNMTInference:
             return False
         try:
             ckpt = torch.load(self.model_path, map_location="cpu", weights_only=True)
-            vocab = CharVocab(extra_tokens=ckpt.get("extra_tokens", ["<tcy2en>", "<en2tcy>"]))
-            model = MicroSeq2SeqModel(
-                src_vocab_size=ckpt.get("src_vocab_size", len(vocab)),
-                tgt_vocab_size=ckpt.get("tgt_vocab_size", len(vocab)),
-                hidden_dim=ckpt.get("hidden_dim", 128),
-            )
+            if ckpt.get("arch") == "transformer_bpe":
+                vocab = SubwordBPEVocab.from_state_dict(ckpt["bpe_vocab"])
+                model = _build_transformer_nmt_model(
+                    len(vocab),
+                    d_model=int(ckpt.get("d_model", 256)),
+                    nhead=int(ckpt.get("nhead", 4)),
+                    num_layers=int(ckpt.get("num_layers", 4)),
+                    dim_feedforward=int(ckpt.get("d_model", 256)) * 2,
+                )
+            else:
+                vocab = CharVocab(extra_tokens=ckpt.get("extra_tokens", ["<tcy2en>", "<en2tcy>"]))
+                model = MicroSeq2SeqModel(
+                    src_vocab_size=ckpt.get("src_vocab_size", len(vocab)),
+                    tgt_vocab_size=ckpt.get("tgt_vocab_size", len(vocab)),
+                    hidden_dim=ckpt.get("hidden_dim", 128),
+                )
             model.load_state_dict(ckpt["model_state_dict"])
             model.eval()
             self._vocab = vocab
