@@ -46,4 +46,6 @@ datasets/manner_1886_raw.txt
 datasets/subsets/.scraper_checkpoint.json
 datasets/subsets/paired_speech_data/
 datasets/subsets/manner_1886_raw.txt
+datasets/subsets/vaani_draft_clips_*.tar.gz
+*.log
 *.pdf
